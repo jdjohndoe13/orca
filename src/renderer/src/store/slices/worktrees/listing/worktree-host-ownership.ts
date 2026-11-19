@@ -23,6 +23,11 @@ export function withRepoHostOwnership<
     projectHostSetupId?: string
   }
 >(worktree: T, hostId: ExecutionHostId, setup?: ProjectHostSetup): T {
+  // Why the id is NOT canonicalized here: the host compares worktree ids byte-exactly (the
+  // folder-locator's OMP meta is looked up under the raw id, and `resolveScopedWorktreeIdRow`
+  // exact-matches it), so the store's rows stay byte-faithful. Only the session-key layer
+  // (`workspaceSessionKey`) folds the separator spelling, so the two spellings share one bucket
+  // while the ids the host compares are unchanged.
   const parsedOwner = parseExecutionHostId(hostId)
   const runtimeOwnerEnvironmentId =
     parsedOwner?.kind === 'runtime' ? parsedOwner.environmentId : undefined

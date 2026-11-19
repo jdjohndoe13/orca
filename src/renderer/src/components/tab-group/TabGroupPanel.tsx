@@ -35,6 +35,7 @@ import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-com
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { resolveWorkspaceRowKey } from '../terminal-workspace-session-row'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
@@ -61,8 +62,12 @@ export function createTabGroupBodyStateSelector(): (
   let lastLandingWorktreeId: string | undefined
   let last: TabGroupBodyState | null = null
   return (state, worktreeId, groupId) => {
-    const groups = state.groupsByWorktree[worktreeId]
-    const unifiedTabs = state.unifiedTabsByWorktree[worktreeId]
+    // Why the row key (STA-4343): the panel gets the bare worktree id (the workbench mounts
+    // one surface per id), while a contested id's rows live under `host|id`. Resolved inside
+    // the selector so a host switch — which keeps the bare id — re-points the read.
+    const rowKey = resolveWorkspaceRowKey(state, worktreeId)
+    const groups = state.groupsByWorktree[rowKey]
+    const unifiedTabs = state.unifiedTabsByWorktree[rowKey]
     const landingWorktreeId = state.splitLandingGroupIds?.[groupId]
     if (
       last !== null &&
@@ -175,7 +180,7 @@ export default function TabGroupPanel({
   const closeGroup = useCallback(() => {
     const whenEmptied = captureWorkspaceEmptiedReaction(worktreeId)
     const state = useAppStore.getState()
-    const items = [...(state.unifiedTabsByWorktree[worktreeId] ?? [])].filter(
+    const items = [...(state.unifiedTabsByWorktree[resolveWorkspaceRowKey(state, worktreeId)] ?? [])].filter(
       (item) => item.groupId === groupId
     )
     for (const item of items) {

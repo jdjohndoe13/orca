@@ -8,6 +8,7 @@ import {
   createTabGroupItemSelectors,
   useTabGroupItemProjections
 } from './useTabGroupItemProjections'
+import { resolveWorkspaceRowKey } from '../../terminal-workspace-session-row'
 import { useTabGroupTabCloseCommands } from './useTabGroupTabCloseCommands'
 import { useTabGroupCloseScopeCommands } from './useTabGroupCloseScopeCommands'
 import { useTabGroupActivationCommands } from './useTabGroupActivationCommands'
@@ -25,19 +26,24 @@ export function useTabGroupWorkspaceModel({
   groupId: string
   worktreeId: string
 }) {
+  // Why the row key (STA-4343): the split surface hands this hook the bare worktree id (the
+  // workbench mounts one surface per id), while a contested id's rows live under `host|id`.
+  // The row key is a subscription, so a host switch — which keeps the bare id — re-points the
+  // reads and the per-workspace selectors rebuild against the new key.
+  const rowKey = useAppStore((state) => resolveWorkspaceRowKey(state, worktreeId))
   const {
     selectGroupTabs,
     selectEditorItems,
     selectExpandedPaneByTabId,
     selectTerminalLayoutsByTabId
-  } = useMemo(() => createTabGroupItemSelectors(worktreeId, groupId), [worktreeId, groupId])
+  } = useMemo(() => createTabGroupItemSelectors(rowKey, groupId), [rowKey, groupId])
   const worktreeState = useAppStore(
     useShallow((state) => ({
       // Why: reuse stable EMPTY_* fallbacks; fresh `?? []` arrays break Zustand v5 snapshot identity and cause an infinite render loop.
-      groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
+      groups: state.groupsByWorktree[rowKey] ?? EMPTY_GROUPS,
       groupTabs: selectGroupTabs(state),
-      terminalTabs: state.tabsByWorktree[worktreeId] ?? EMPTY_TERMINAL_TABS,
-      browserTabs: state.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
+      terminalTabs: state.tabsByWorktree[rowKey] ?? EMPTY_TERMINAL_TABS,
+      browserTabs: state.browserTabsByWorktree[rowKey] ?? EMPTY_BROWSER_TABS,
       expandedPaneByTabId: selectExpandedPaneByTabId(state),
       terminalLayoutsByTabId: selectTerminalLayoutsByTabId(state),
       generatedTabTitlesEnabled: state.settings?.tabAutoGenerateTitle === true,

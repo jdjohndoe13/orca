@@ -5,7 +5,12 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentAttentionTurnAt } from '@/attention/agent-attention-acknowledgement'
 import DashboardAgentRow from '@/components/dashboard/DashboardAgentRow'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useAgentPresentation, useWorktreeAgentRow } from './useWorktreeAgentRows'
+import { useWorktreeAgentRowSendTargets } from './worktree-card-row-send-targets'
+import {
+  useAgentPresentation,
+  useWorktreeAgentRow,
+  useWorktreeAgentRowKey
+} from './useWorktreeAgentRows'
 import { useHostRootKeys } from './use-worktree-agent-host-roots'
 import { KeyedSummary } from './worktree-card-agent-keyed-summary'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -18,10 +23,7 @@ import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
-import {
-  useIsWorktreePickingSendTarget,
-  useWorktreeAgentSendTargets
-} from './use-worktree-agent-send-targets'
+import { useIsWorktreePickingSendTarget } from './use-worktree-agent-send-targets'
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
@@ -43,14 +45,18 @@ export default React.memo(function WorktreeCardAgents({
   newCardStyle = false,
   className
 }: Props) {
+  // The projection files rows under the session row key (STA-4343): a contested id's
+  // roots are published at `host|id`; an uncontested id keeps the bare key.
+  const rowKey = useWorktreeAgentRowKey(worktreeId, executionHostId)
   const allRoots = useAgentPresentation(
-    `roots\0${worktreeId}`,
-    useCallback((p) => p.display.roots(worktreeId), [worktreeId])
+    `roots\0${rowKey}`,
+    useCallback((p) => p.display.roots(rowKey), [rowKey])
   )
-  const roots = useHostRootKeys(worktreeId, executionHostId, allRoots)
+  const roots = useHostRootKeys(rowKey, executionHostId, allRoots)
   return roots.length ? (
     <WorktreeCardAgentsGate
       worktreeId={worktreeId}
+      rowKey={rowKey}
       executionHostId={executionHostId}
       newCardStyle={newCardStyle}
       roots={roots}
@@ -69,7 +75,7 @@ function WorktreeCardAgentsGate({
   roots,
   hostFiltered,
   className
-}: Props & { roots: readonly string[]; hostFiltered: boolean }) {
+}: Props & { rowKey: string; roots: readonly string[]; hostFiltered: boolean }) {
   const display = useWorktreeAgentDisplay()
   const compact = display.agentActivityDisplayMode === 'compact'
   const expansion = useWorktreeAgentExpansionState(worktreeId, executionHostId)
@@ -94,6 +100,7 @@ function WorktreeCardAgentsGate({
   return (
     <WorktreeCardAgentsBody
       worktreeId={worktreeId}
+      rowKey={rowKey}
       executionHostId={executionHostId}
       newCardStyle={newCardStyle}
       display={display}
@@ -108,6 +115,7 @@ function WorktreeCardAgentsGate({
 
 function WorktreeCardAgentsBody({
   worktreeId,
+  rowKey,
   executionHostId,
   newCardStyle = false,
   display,
@@ -117,6 +125,7 @@ function WorktreeCardAgentsBody({
   hostFiltered,
   className
 }: Props & {
+  rowKey: string
   display: ReturnType<typeof useWorktreeAgentDisplay>
   expansion: ReturnType<typeof useWorktreeAgentExpansionState>
   rootRef: React.RefObject<HTMLDivElement | null>
@@ -124,10 +133,10 @@ function WorktreeCardAgentsBody({
   hostFiltered: boolean
 }) {
   const t = useTranslate()
-  const focusedPaneKey = useFocusedAgentPaneKey(worktreeId)
+  const focusedPaneKey = useFocusedAgentPaneKey(worktreeId, rowKey)
   const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
   const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = getAppStoreState()
-  const targets = useWorktreeAgentSendTargets(worktreeId)
+  const targets = useWorktreeAgentRowSendTargets(worktreeId, rowKey)
   const onSend = useCallback(
     (key: string) => {
       void send(key)
@@ -188,7 +197,7 @@ function WorktreeCardAgentsBody({
           )}
         >
           <KeyedSummary
-            worktreeId={worktreeId}
+            worktreeId={rowKey}
             roots={roots}
             hostFiltered={hostFiltered}
             expanded={expansion.compactRootListExpanded}

@@ -30,6 +30,7 @@ import { selectTabBarAgentProjections } from './tab-agent-types-by-tab-id'
 import type { TabBarAgentProjections } from './tab-agent-types-by-tab-id'
 import { shouldShowWindowsShellMenu } from '../create-menu/windows-shell-menu-visibility'
 import { createUnifiedTabLookup } from './tab-bar-item-model'
+import { resolveWorkspaceRowKey } from '../../terminal-workspace-session-row'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
@@ -116,11 +117,16 @@ export function useTabBarRuntimeModel({
       hostId && findIndexedRepoOwnerForHost(s.repos, getRepoIdFromWorktreeId(worktreeId), hostId)
     return repo && isFolderRepo(repo) ? EMPTY_GIT_STATUS_ENTRIES : entries
   })
-  const unifiedTabs = useAppStore((s) => s.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS)
+  // Why the row key: the tab strip is mounted with the bare worktree id (the workbench mounts one
+  // surface per id), while a contested id's unified rows live under `host|id`. Resolved inside
+  // each selector so a host switch — which keeps the bare id — re-points the read.
+  const unifiedTabs = useAppStore(
+    (s) => s.unifiedTabsByWorktree[resolveWorkspaceRowKey(s, worktreeId)] ?? EMPTY_UNIFIED_TABS
+  )
   const pinTab = appStoreActions.pinTab
   const unpinTab = appStoreActions.unpinTab
   const activeGroupIdForWorktree = useAppStore((s) =>
-    groupId ? undefined : s.activeGroupIdByWorktree[worktreeId]
+    groupId ? undefined : s.activeGroupIdByWorktree[resolveWorkspaceRowKey(s, worktreeId)]
   )
   const defaultWindowsShell = useAppStore(
     (s) => s.settings?.terminalWindowsShell ?? 'powershell.exe'

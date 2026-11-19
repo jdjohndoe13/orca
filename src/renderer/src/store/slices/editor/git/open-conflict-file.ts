@@ -40,6 +40,9 @@ export function createOpenConflictFile(
         intent.register(id)
         const existing = s.openFiles.find((f) => f.id === id)
         const conflict = toOpenConflictMetadata(entry, existing)
+        // The per-worktree active-file slot lives under the session key, `host|id` for a contested
+        // workspace id (STA-4343) — `buildEditorActiveResult` resolves it; the git-status caches
+        // and the open-file entity keep the bare id.
         const targetGroupId =
           resolveEditorOpenTargetGroupId(s, placementId, options?.targetGroupId) ?? undefined
         editorItemTargetGroupId = targetGroupId

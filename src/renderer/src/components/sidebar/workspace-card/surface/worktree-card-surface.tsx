@@ -52,7 +52,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     windowMarkerOwnerKey
   } = card
   const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
-  const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
+  // The sleep sweep reads by the row key (STA-4343); the card's host disambiguates
+  // a contested id. Window markers are never sleeping.
+  const isSleeping = useIsSleepingWorktree(worktree.id, worktree.hostId) && !isWindowMarker
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({

@@ -1,6 +1,8 @@
 import {
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
-  normalizeRuntimePathForLocalPlatform
+  normalizeRuntimePathForLocalPlatform,
+  normalizeRuntimePathSeparators
 } from '../file-access/cross-platform-path'
 import {
   windowsDriveSeparatorKey,
@@ -8,6 +10,8 @@ import {
 } from '../terminal/pty/lifecycle/pty-session-id-format'
 import type { Repo } from '../repository/repo-types'
 import { isFolderRepo } from '../repository/repo-kind'
+
+export { WORKTREE_ID_SEPARATOR } from '../terminal/pty/lifecycle/pty-session-id-format'
 
 export type ParsedWorktreeId = {
   repoId: string
@@ -19,11 +23,86 @@ const FOLDER_WORKSPACE_INSTANCE_SUFFIX = new RegExp(
   `${FOLDER_WORKSPACE_INSTANCE_SEPARATOR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[0-9a-f-]{36}$`
 )
 
+/**
+ * The ONE canonical spelling of a `repoId::path` worktree id.
+ *
+ * The same Windows checkout reaches the client through two spellings — the host's git scan emits
+ * `C:/vmd`, while an id built from a persisted `repo.path` yields `C:\vmd` — and the id is a
+ * byte-exact map key everywhere (contested-id gate, session buckets, host-qualified keys). Two
+ * spellings therefore never dedupe to one workspace, so the id never becomes contested, every
+ * session key stays bare, and the two spellings split one workspace's rows across two buckets.
+ *
+ * Canonicalization is SEPARATORS only, gated on the path proving Windows drive/UNC syntax, and
+ * case is preserved: backslash is a valid POSIX filename character, so a POSIX path like
+ * `/a\b` must keep its own identity. This is the exact fold `normalizeRuntimePathSeparators`
+ * already applies to the host's own scan output, so the canonical spelling IS the host's spelling.
+ * Case is deliberately NOT folded — `normalizeRuntimePathForComparison` is a comparison key, and
+ * lowercasing a persisted path would corrupt a real path on a case-sensitive host.
+ *
+ * Additive on the wire: an old host that byte-compares ids (before the `id:` comparison fallback
+ * of #16494) still matches, because the canonical form is the forward-slash form it already
+ * publishes for git-scanned workspaces.
+ */
+export function normalizeWorktreePathForId(worktreePath: string): string {
+  return isWindowsAbsolutePathLike(worktreePath)
+    ? normalizeRuntimePathSeparators(worktreePath)
+    : worktreePath
+}
+
+/**
+ * The other separator spelling of a Windows path in a worktree id, or the id unchanged when
+ * nothing folds. `repo::C:\vmd` ↔ `repo::C:/vmd`; a POSIX path never has a second spelling
+ * (a backslash there is a filename character). The two spellings are the same workspace by
+ * definition, so a reader may consult the second spelling as a fallback without ever landing
+ * on another workspace's row.
+ */
+export function swapWorktreeIdPathSpelling(worktreeId: string): string {
+  const parsed = splitWorktreeId(worktreeId)
+  if (!parsed || !isWindowsAbsolutePathLike(parsed.worktreePath)) {
+    return worktreeId
+  }
+  const swapped = parsed.worktreePath.includes('\\')
+    ? normalizeRuntimePathSeparators(parsed.worktreePath)
+    : parsed.worktreePath.replace(/\//g, '\\')
+  return swapped === parsed.worktreePath
+    ? worktreeId
+    : `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${swapped}`
+}
+
+/**
+ * The id of a row as it is stored, with the path segment re-spelled canonically. A row whose id
+ * already matches is returned unchanged, so callers can map without churning references.
+ */
+export function canonicalizeWorktreeId(worktreeId: string): string {
+  const parsed = splitWorktreeId(worktreeId)
+  if (!parsed) {
+    return worktreeId
+  }
+  const canonicalPath = normalizeWorktreePathForId(parsed.worktreePath)
+  return canonicalPath === parsed.worktreePath
+    ? worktreeId
+    : `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${canonicalPath}`
+}
+
 type MainWorktreeRepo = Pick<Repo, 'id' | 'path' | 'kind' | 'folderUpgradeGitRootPath'>
 // Why: `kind` decides the spelling, so a narrowed `{ id, path }` must not compile as a Git repo.
 type KeysOf<T, K extends PropertyKey> = [K] extends [keyof T] ? unknown : never
 
-/** Full repoId::path (#16447); a Git drive checkout takes Git's listed `C:/…` spelling, a folder project its saved one. */
+/**
+ * Full repoId::path (#16447); a Git drive checkout takes Git's listed `C:/…` spelling, a folder
+ * project its saved one.
+ *
+ * A Git drive checkout's fold is the same separator-only fold as `canonicalizeWorktreeId`, so the
+ * main-worktree id already carries the canonical spelling — the contested-id gate, the session
+ * buckets, and the host-qualified keys all key byte-exactly and dedupe to one workspace. A folder
+ * project or a folder-upgrade locator keeps the raw `repo.path` spelling: the host compares those
+ * ids byte-exactly against its own persisted `worktreeMeta` (the folder-locator's OMP identity
+ * survives on the raw id, and the session-search scope resolves against the host's own
+ * registration). Those raw spellings are reconciled at load onto the canonical form
+ * (`worktree-path-spelling-reconciliation`), and the read candidates
+ * (`workspaceSessionKeyCandidates`) additionally accept the other spelling while a
+ * pre-reconciliation row is still on disk.
+ */
 export function getRepoMainWorktreeId<T extends MainWorktreeRepo>(
   repo: T & KeysOf<T, 'kind' | 'folderUpgradeGitRootPath'>
 ): string {

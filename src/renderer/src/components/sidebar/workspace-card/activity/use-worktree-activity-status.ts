@@ -10,6 +10,7 @@ import {
   selectRuntimePaneTitlesForWorktree
 } from './worktree-card-status-inputs'
 import { selectWorktreeAgentActivitySummary } from './worktree-agent-activity-summary'
+import { resolveWorkspaceSessionKey } from '@/store/workspace-session-key'
 import { selectStoppedWslDistro } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { selectWorkspaceRuntimeEnvironmentId } from '../../../../lib/workspace/ownership/workspace-runtime-environment'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -88,7 +89,7 @@ let generation: {
 export function selectWorktreeActivityStatus(
   statusInputs: AppState,
   worktreeId: string,
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId | null
 ): WorktreeStatus {
   if (generation?.state !== statusInputs) {
     generation = {
@@ -97,11 +98,17 @@ export function selectWorktreeActivityStatus(
       carried: generation?.byWorktreeId
     }
   }
+  // Why the row key (STA-4343): a contested id's rows live under `host|id`, so
+  // reading by the bare id would show the co-claimant's tabs and agent rows.
+  // An uncontested id keeps the bare key byte-identically.
+  const rowKey = resolveWorkspaceSessionKey(statusInputs, worktreeId, hostId)
   const { byWorktreeId, carried } = generation
-  const key = hostId ? composeWorktreeHostIdentity(hostId, worktreeId) : worktreeId
+  // The memo key keeps upstream's host-scoped view (the hostId filter changes the result) and
+  // carries the row key, so a contested id's per-host rows never share a memo with the bare bucket.
+  const key = hostId ? composeWorktreeHostIdentity(hostId, rowKey) : rowKey
   let memo = byWorktreeId.get(key)
   if (memo === undefined) {
-    memo = resolveMemoizedStatus(statusInputs, worktreeId, carried?.get(key), hostId)
+    memo = resolveMemoizedStatus(statusInputs, worktreeId, rowKey, carried?.get(key), hostId)
     byWorktreeId.set(key, memo)
   }
   return memo.status
@@ -114,18 +121,22 @@ export function selectWorktreeTitleActivityStatus(
   worktreeId: string
 ): WorktreeStatus {
   selectWorktreeActivityStatus(statusInputs, worktreeId)
-  return generation!.byWorktreeId.get(worktreeId)!.titleStatus
+  return generation!.byWorktreeId.get(resolveWorkspaceSessionKey(statusInputs, worktreeId))!
+    .titleStatus
 }
 
 function resolveMemoizedStatus(
   statusInputs: AppState,
   worktreeId: string,
+  rowKey: string,
   memo: StatusMemo | undefined,
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId | null
 ): StatusMemo {
-  const summary = selectWorktreeAgentActivitySummary(statusInputs, worktreeId)
+  // The projection and the tab-keyed records are keyed by the session row key (STA-4343); the
+  // ownership queries below stay on the bare id the catalog names.
+  const summary = selectWorktreeAgentActivitySummary(statusInputs, rowKey)
   const agents = hostId
-    ? getSharedWorktreeAgentRowsSelector(worktreeId, hostId)(statusInputs)
+    ? getSharedWorktreeAgentRowsSelector(rowKey, hostId)(statusInputs)
     : undefined
   const stoppedOwner = selectStoppedWorktreeEnvironmentId(statusInputs, worktreeId)
   const stoppedEnvironment =
@@ -140,20 +151,20 @@ function resolveMemoizedStatus(
       ? null
       : stoppedOwner
   const inputs = [
-    statusInputs.tabsByWorktree[worktreeId] ?? EMPTY_TABS,
-    statusInputs.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
+    statusInputs.tabsByWorktree[rowKey] ?? EMPTY_TABS,
+    statusInputs.browserTabsByWorktree[rowKey] ?? EMPTY_BROWSER_TABS,
     hasAwakeStructuredChat(
-      statusInputs.unifiedTabsByWorktree[worktreeId],
+      statusInputs.unifiedTabsByWorktree[rowKey],
       statusInputs.structuredChatSleptAtByPaneKey
     ),
-    selectLivePtyIdsForWorktree(statusInputs, worktreeId),
+    selectLivePtyIdsForWorktree(statusInputs, rowKey),
     stoppedEnvironment,
-    selectRuntimePaneTitlesForWorktree(statusInputs, worktreeId),
-    selectTerminalLayoutRootsForWorktree(statusInputs, worktreeId),
-    selectPaneForegroundAgentsForWorktree(statusInputs, worktreeId),
+    selectRuntimePaneTitlesForWorktree(statusInputs, rowKey),
+    selectTerminalLayoutRootsForWorktree(statusInputs, rowKey),
+    selectPaneForegroundAgentsForWorktree(statusInputs, rowKey),
     summary,
     agents,
-    hostId ? statusInputs.unifiedTabsByWorktree[worktreeId] : undefined,
+    hostId ? statusInputs.unifiedTabsByWorktree[rowKey] : undefined,
     hostId ? statusInputs.structuredChatSleptAtByPaneKey : undefined,
     hostId ? selectWorktreesByRepo(statusInputs) : undefined,
     hostId ? statusInputs.repos : undefined
@@ -176,7 +187,7 @@ function resolveMemoizedStatus(
   let hasStructuredChat = anyStructuredChat
   let flags: AgentPaneActivityFlags = summary
   if (hostId) {
-    const unifiedTabs = statusInputs.unifiedTabsByWorktree[worktreeId] ?? []
+    const unifiedTabs = statusInputs.unifiedTabsByWorktree[rowKey] ?? []
     const hostByEntityId = new Map(unifiedTabs.map((tab) => [tab.entityId, tab.executionHostId]))
     const defaultHost = resolveQualifiedWorktreeExecutionOwner(
       selectWorktreesByRepo(statusInputs),
@@ -236,6 +247,22 @@ function resolveMemoizedStatus(
   return { inputs, status, titleStatus: heuristic }
 }
 
-export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {
-  return useAppStore((state) => selectWorktreeActivityStatus(state, worktreeId))
+/**
+ * The row key subscription (STA-4343): the contested set flips while the app
+ * runs (a second host registers the path, or one drops out), so every read
+ * below must move to the new key on the same publication — the same rule the
+ * sidebar's inline agent rows follow (`useWorktreeAgentRows`).
+ */
+export function useWorktreeSessionRowKey(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId | null
+): string {
+  return useAppStore((s) => resolveWorkspaceSessionKey(s, worktreeId, executionHostId))
+}
+
+export function useWorktreeActivityStatus(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId | null
+): WorktreeStatus {
+  return useAppStore((state) => selectWorktreeActivityStatus(state, worktreeId, executionHostId))
 }

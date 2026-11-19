@@ -39,10 +39,15 @@ export function buildTerminalTabDraft(
   worktreeId: string,
   shellOverride: string | undefined,
   options: CreateTabOptions,
-  reserved?: ReservedTerminalTabIds
+  reserved?: ReservedTerminalTabIds,
+  // Why the row key and not the bare id: a contested workspace id (one repo registered on
+  // several execution hosts, STA-4343) keys its session rows `host|id`, and the read path
+  // already asks for exactly that. The created tab keeps the bare `worktreeId` as its entity
+  // field — that is what the per-host partition is checked against.
+  rowKey: string = worktreeId
 ) {
-  const orphanTerminalIds = getOrphanTerminalIds(s, worktreeId)
-  const existing = (s.tabsByWorktree[worktreeId] ?? []).filter(
+  const orphanTerminalIds = getOrphanTerminalIds(s, rowKey)
+  const existing = (s.tabsByWorktree[rowKey] ?? []).filter(
     (entry) => !orphanTerminalIds.has(entry.id)
   )
   // Trim ID hints: IPC can include empty IDs, which break pane-key routing.
@@ -229,16 +234,19 @@ export function buildMainFirstTerminalTabCreateCommand(
   worktreeId: string,
   targetGroupId: string | undefined,
   draft: { tab: TerminalTab; initialLeafId: string },
-  options: CreateTabOptions
+  options: CreateTabOptions,
+  // Reads use the row key (`host|id` for a contested id, STA-4343); the command's `workspace`
+  // stays the bare id — main's layout protocol is keyed by the bare workspace id.
+  rowKey: string = worktreeId
 ): CommandOf<'createTerminalTab'> & { tabId: string; leafId: string } {
-  const worktreeGroups = state.groupsByWorktree[worktreeId]
+  const worktreeGroups = state.groupsByWorktree[rowKey]
   const validTargetGroupId =
     targetGroupId && worktreeGroups?.some((group) => group.id === targetGroupId)
       ? targetGroupId
       : undefined
   const groupId =
-    validTargetGroupId ?? state.activeGroupIdByWorktree[worktreeId] ?? worktreeGroups?.[0]?.id
-  const existingUnifiedTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+    validTargetGroupId ?? state.activeGroupIdByWorktree[rowKey] ?? worktreeGroups?.[0]?.id
+  const existingUnifiedTabs = state.unifiedTabsByWorktree[rowKey] ?? []
   const targetGroup = groupId ? worktreeGroups?.find((group) => group.id === groupId) : undefined
   const anchor =
     options?.afterTabId && targetGroup
@@ -273,13 +281,17 @@ export function buildSplitTerminalTabCreateCommand(
   split: TabSplitTarget,
   splitGroupId: string,
   draft: { tab: TerminalTab; initialLeafId: string },
-  viewMode?: NonNullable<CreateTabOptions>['viewMode']
+  viewMode?: NonNullable<CreateTabOptions>['viewMode'],
+  // Where this workspace's rows live: `host|id` for a contested id (STA-4343). The split
+  // entries read the row; the command's `workspace` and the group's own field stay bare.
+  rowKey: string = worktreeId
 ): (CommandOf<'createTerminalTab'> & { tabId: string; leafId: string }) | null {
   const splitEntries = splitGroupEntries(
     state,
     worktreeId,
     split,
-    emptySplitGroup(worktreeId, splitGroupId)
+    emptySplitGroup(worktreeId, splitGroupId),
+    rowKey
   )
   const groupSplit = newGroupSplitIn(
     state,

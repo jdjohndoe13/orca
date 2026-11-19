@@ -21,6 +21,7 @@ import {
   getTerminalTabOwnerWorktreeId
 } from '../../ownership/terminal-tab-owner-index'
 import { getTabIdFromPaneKey } from '../../pty/terminal-pty-identities'
+import { resolveWorkspaceSessionRowKey } from '../../../workspace-session-key'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
 import { sameAiVaultSessionTitle } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { StoreApi } from 'zustand'
@@ -221,7 +222,10 @@ export function createTerminalTabPresentationActions(
         const ownerWorktreeId = hadClassification
           ? getTerminalTabOwnerWorktreeId(s.tabsByWorktree, tabId)
           : null
-        const isActive = ownerWorktreeId !== null && ownerWorktreeId === s.activeWorktreeId
+        const isActive =
+          ownerWorktreeId !== null &&
+          ownerWorktreeId ===
+            (s.activeWorktreeId ? resolveWorkspaceSessionRowKey(s, s.activeWorktreeId) : null)
         const shouldBump = hadClassification && ownerWorktreeId !== null && !isActive
         return {
           runtimePaneTitlesByTabId: replaceRecordEntries(s.runtimePaneTitlesByTabId, [

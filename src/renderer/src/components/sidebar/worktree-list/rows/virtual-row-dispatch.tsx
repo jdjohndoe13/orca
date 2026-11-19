@@ -7,7 +7,6 @@ import type {
 } from '../../../../../../shared/worktree/types'
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
-import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
@@ -30,6 +29,7 @@ import {
   renderPendingCreationVirtualRow
 } from './notice-rows'
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
+import { isWorkspaceRowActive } from './workspace-row-activation'
 import { LineageGuides } from './lineage-guides'
 import { renderProjectWindowMarkerVirtualRow } from './ProjectWindowMarkerRow'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
@@ -218,6 +218,7 @@ export function renderWorktreeVirtualRow(
     ({ start, end }) => frame.root >= start && frame.root <= end
   )
 
+
   return (
     <div
       key={vItem.key}
@@ -331,10 +332,12 @@ export function renderActiveFamilyBackdrops(
         : 0) ?? 0
     const familyVariant =
       rootRow.type === 'item' &&
-      isActiveSidebarWorkspace(rootRow.worktree, {
-        worktreeId: ctx.item.activeWorktreeId,
-        hostId: ctx.item.activeWorkspaceExecutionHostId
-      })
+      isWorkspaceRowActive(
+        ctx.item.activeWorktreeId,
+        ctx.item.activeWorkspaceExecutionHostId,
+        rootRow.worktree,
+        ctx.item.contestedWorktreeIds
+      )
         ? ctx.item.getActiveSurfaceVariant(rootRow)
         : 'primary'
     backdrops.push(

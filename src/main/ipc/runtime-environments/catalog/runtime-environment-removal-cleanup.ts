@@ -13,6 +13,7 @@ import {
   pairedPortForwardEnvironmentIds
 } from '../../../ports/paired-forwards/paired-port-forwards'
 import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { retirePairedEnvironmentRepoCatalog } from '../runtime-environment-repo-catalog-retire'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -46,6 +47,9 @@ export function retireRemovedRuntimeEnvironment(
   void runAfterRuntimeEnvironmentRemoval(environmentId)
   clearRuntimeEnvironmentCapabilityEvidence(environmentId)
   notifyRuntimeEnvironmentRemoved(environmentId)
+  // Why: removal retires every repo row this host mirrored from the removed
+  // environment; a store row for a gone machine would dead-end phone listings.
+  void retirePairedEnvironmentRepoCatalog(environmentId)
   revokeRemoteFilePreviewGrants(environmentId)
   // Its forwards stop listening here before its pairing credential goes away, and never come back;
   // so do those of its own WSL hosts, which reach this computer only through it.

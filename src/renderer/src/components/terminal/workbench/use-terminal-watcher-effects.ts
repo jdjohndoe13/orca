@@ -20,6 +20,7 @@ import type { TerminalColdActivationController } from '../workspace-mounting/ter
 import type { TerminalWatcherInputSnapshot } from './terminal-watcher-input-snapshot'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
 import { withUnadmittedMountTabIds } from '../workspace-mounting/background-terminal-worktree-mount'
+import { resolveWorkspaceRowKeyFromStore } from '../../terminal-workspace-session-row'
 
 // Why shared: surfaces without watchable live tabs need no per-pass allocation.
 const NO_PARKED_TAB_IDS: ReadonlySet<string> = new Set()
@@ -205,7 +206,7 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
       ) {
         continue
       }
-      const tabs = tabsByWorktree[workspaceId] ?? []
+      const tabs = tabsByWorktree[resolveWorkspaceRowKeyFromStore(workspaceId)] ?? []
       let parkedTabIds: ReadonlySet<string> = NO_PARKED_TAB_IDS
       let deferredTabIds: ReadonlySet<string> | null = null
       if (!anyMountedWorktreeHasLayout && mountedWorktreeIdsRef.current.has(workspaceId)) {

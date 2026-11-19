@@ -178,6 +178,9 @@ export default function AiVaultSessionDropLayer({
       }
       if (payload.structuredSession) {
         // Use Resume’s reveal path because activating a chat by ID alone cannot reopen its closed tab.
+        // The session's own host rides along as the RPC transport (STA-4343): upstream's
+        // activation resolves the runtime target from this host, so the drop reaches the
+        // host that published the chat, not whichever host the active stamp names.
         void activateAiVaultStructuredSession({
           ...payload,
           executionHostId: payload.sessionExecutionHostId

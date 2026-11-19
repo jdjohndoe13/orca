@@ -3,8 +3,9 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { ContestedWorkspaceIds } from '../../../../../../shared/workspace-session-worktree-key'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
+import { isWorkspaceRowActive } from './workspace-row-activation'
 
 import {
   type FolderWorkspacePathStatus,
@@ -40,6 +41,8 @@ export type FolderWorkspaceRowContext = {
   ownershipIndex: WindowOwnershipLookup
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: AppState['activeWorkspaceExecutionHostId']
+  // Gate for the contested-id guard in `isWorkspaceRowActive`; the store selector is identity-stable.
+  contestedWorktreeIds: ContestedWorkspaceIds
   currentWorktreeId: string | null
   selectedWorktreeIds: ReadonlySet<string>
   repoMap: Map<string, Repo>
@@ -104,12 +107,24 @@ export function renderFolderWorkspaceOption(args: {
   const windowMarkerLabel = windowMarkerOwnerKey
     ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
     : null
+  // The contested-id guard (STA-4343): a bare id can name a row on every paired
+  // host, so the active stamp's host must match too; a window marker never reads active.
   const isActiveWorktree =
     !isWindowMarker &&
-    isActiveSidebarWorkspace(folderWorktree, {
-      worktreeId: ctx.activeWorktreeId,
-      hostId: ctx.activeWorkspaceExecutionHostId ?? null
-    })
+    isWorkspaceRowActive(
+      ctx.activeWorktreeId,
+      ctx.activeWorkspaceExecutionHostId,
+      folderWorktree,
+      ctx.contestedWorktreeIds
+    )
+  const isCurrentWorktree =
+    !isWindowMarker &&
+    isWorkspaceRowActive(
+      ctx.currentWorktreeId,
+      ctx.activeWorkspaceExecutionHostId,
+      folderWorktree,
+      ctx.contestedWorktreeIds
+    )
   const pathStatus = ctx.getCachedFolderWorkspacePathStatus({
     scope: 'folder-workspace',
     folderWorkspaceId: row.folderWorkspace.id
@@ -169,8 +184,10 @@ export function renderFolderWorkspaceOption(args: {
           isActive={isActiveWorktree}
           isMultiSelected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
           // A child-active folder looks active without the active card's side effects.
-          isActiveSurface={!isWindowMarker && (lineage?.childIsActive === true || isActiveWorktree)}
-          isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === folderWorktree.id}
+          isActiveSurface={
+            !isWindowMarker && (lineage?.childIsActive === true || isActiveWorktree)
+          }
+          isCurrentWorktree={isCurrentWorktree}
           windowMarkerLabel={windowMarkerLabel}
           windowMarkerOwnerKey={windowMarkerOwnerKey}
           contentIndent={cardContentIndent}

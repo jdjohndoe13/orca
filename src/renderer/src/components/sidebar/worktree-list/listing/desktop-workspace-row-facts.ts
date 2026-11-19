@@ -13,6 +13,10 @@ import {
   isDetachedHeadWorkspace
 } from '../../../../../../shared/worktree/visibility/workspace-kinds'
 import { isWorkspaceOwnedBySomeoneElse } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
+import {
+  workspaceSessionKey,
+  type ContestedWorkspaceIds
+} from '../../../../../../shared/workspace-session-worktree-key'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   hiddenProjectRowFacts,
@@ -45,6 +49,8 @@ export type DesktopWorkspaceRowFactInputs = {
   /** Foreign-owned workspaces have their tabs evicted from this window's store, so never read as asleep. */
   windowOwnership?: WindowOwnershipLookup
   thisWindowKey?: string
+  /** The contested-id set (STA-4343); the sleep sweep folds each row's id to its row key. */
+  contestedWorktreeIds?: ContestedWorkspaceIds
 }
 
 export function buildDesktopWorkspaceRowFactReader(
@@ -96,7 +102,9 @@ export function buildDesktopWorkspaceRowFactReader(
       return (
         inputs.sleepingSweepExemptWorktreeIds?.has(worktree.id) !== true &&
         isInactiveWorkspace(
-          worktree.id,
+          // Why the row key (STA-4343): a contested id's tabs and agent rows live
+          // under `host|id`, so the bare read would sweep a card that has a live console.
+          workspaceSessionKey(worktree.id, hostId(worktree), inputs.contestedWorktreeIds),
           inputs.tabsByWorktree,
           inputs.ptyIdsByTabId,
           inputs.browserTabsByWorktree,

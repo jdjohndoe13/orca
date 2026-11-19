@@ -24,6 +24,7 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../../record-transitions/keyed-record-transitions'
+import { resolveWorkspaceSessionRowKey } from '../../../workspace-session-key'
 import { applyRecordOperations } from './terminal-companion-record-operations'
 import {
   buildTerminalTabDraft,
@@ -70,6 +71,13 @@ export function createTerminalTabCreationActions(
         let resolvedAnchorId: string | undefined
         set((current) => {
           const s = current
+          // Why the row key and not the bare id: a contested workspace id (one repo registered on
+          // several execution hosts, STA-4343) keys its session rows `host|id`, and the read path
+          // already asks for exactly that. Writing the bare id here put the tab in a bucket no
+          // reader reads — and re-created the shared bucket the next hydration would resurrect.
+          // The tab entry itself keeps the bare `worktreeId`: that is the entity reference the
+          // per-host partition is checked against.
+          const rowKey = resolveWorkspaceSessionRowKey(s, worktreeId)
           // The split's per-worktree group, layout and focus; each record is built once in the patch below.
           const splitEntries =
             split && splitGroupId
@@ -77,22 +85,30 @@ export function createTerminalTabCreationActions(
                   current,
                   worktreeId,
                   split,
-                  emptySplitGroup(worktreeId, splitGroupId)
+                  emptySplitGroup(worktreeId, splitGroupId),
+                  rowKey
                 )
               : null
-          const worktreeGroups = splitEntries?.groups ?? current.groupsByWorktree[worktreeId]
+          const worktreeGroups = splitEntries?.groups ?? current.groupsByWorktree[rowKey]
           const worktreeActiveGroupId =
-            splitEntries?.activeGroupId ?? current.activeGroupIdByWorktree[worktreeId]
-          const worktreeLayout = splitEntries?.layout ?? current.layoutByWorktree[worktreeId]
+            splitEntries?.activeGroupId ?? current.activeGroupIdByWorktree[rowKey]
+          const worktreeLayout = splitEntries?.layout ?? current.layoutByWorktree[rowKey]
           const requestedGroupId = splitGroupId ?? targetGroupId
-          const draft = buildTerminalTabDraft(s, worktreeId, shellOverride, options, reserved)
+          const draft = buildTerminalTabDraft(
+            s,
+            worktreeId,
+            shellOverride,
+            options,
+            reserved,
+            rowKey
+          )
           const { orphanTerminalIds, existing, initialLeafId, folder, facts } = draft
           tab = draft.tab
           const { id } = tab
           // Seam records are built once below from the orphan IDs; this cleans only the orphans' caches.
           const orphanCleanupPatch = buildOrphanTerminalCompanionCleanupPatch(
             s,
-            worktreeId,
+            rowKey,
             orphanTerminalIds
           )
           if (options?.launchAgent === 'zcode') {
@@ -116,10 +132,10 @@ export function createTerminalTabCreationActions(
               : createdGroup
                 ? group.id
                 : worktreeActiveGroupId
-          const existingUnifiedTabs = s.unifiedTabsByWorktree[worktreeId] ?? []
+          const existingUnifiedTabs = s.unifiedTabsByWorktree[rowKey] ?? []
           const existingTerminalTab = findTabByEntityInGroup(
             s.unifiedTabsByWorktree,
-            worktreeId,
+            rowKey,
             group.id,
             id,
             'terminal'
@@ -158,7 +174,7 @@ export function createTerminalTabCreationActions(
                 unifiedTab.id
               )
             : sanitizeRecentTabIds(cleanedTargetGroup.recentTabIds, nextGroupOrder)
-          const cleanedActiveTabIdForWorktree = orphanCleanupPatch.activeTabIdByWorktree[worktreeId]
+          const cleanedActiveTabIdForWorktree = orphanCleanupPatch.activeTabIdByWorktree[rowKey]
           const cleanedGroupActiveTabId =
             cleanedTargetGroup.activeTabId && !orphanTerminalIds.has(cleanedTargetGroup.activeTabId)
               ? cleanedTargetGroup.activeTabId
@@ -171,15 +187,15 @@ export function createTerminalTabCreationActions(
           return {
             ...orphanCleanupPatch,
             tabsByWorktree: replaceTabBuckets(current.tabsByWorktree, [
-              [worktreeId, [...existing, tab]]
+              [rowKey, [...existing, tab]]
             ]),
             // Why: publish the unified tab atomically with the runtime tab so a transient legacy mount can't race the split host.
             unifiedTabsByWorktree: replaceTabBuckets(current.unifiedTabsByWorktree, [
-              [worktreeId, nextUnifiedTabs]
+              [rowKey, nextUnifiedTabs]
             ]),
             groupsByWorktree: replaceRecordEntries(current.groupsByWorktree, [
               [
-                worktreeId,
+                rowKey,
                 updateGroup(cleanedGroups, {
                   ...cleanedTargetGroup,
                   activeTabId: shouldActivate
@@ -191,10 +207,10 @@ export function createTerminalTabCreationActions(
               ]
             ]),
             activeGroupIdByWorktree: applyRecordOperations(current.activeGroupIdByWorktree, [
-              [worktreeId, nextActiveGroupId ?? null]
+              [rowKey, nextActiveGroupId ?? null]
             ]),
             layoutByWorktree: replaceRecordEntries(current.layoutByWorktree, [
-              [worktreeId, worktreeLayout ?? { type: 'leaf', groupId: group.id }]
+              [rowKey, worktreeLayout ?? { type: 'leaf', groupId: group.id }]
             ]),
             activeTabId:
               shouldActivate && ownsGlobalSelection(s, worktreeId)
@@ -202,7 +218,7 @@ export function createTerminalTabCreationActions(
                 : orphanCleanupPatch.activeTabId,
             activeTabIdByWorktree: {
               ...orphanCleanupPatch.activeTabIdByWorktree,
-              [worktreeId]: nextActiveTabIdForWorktree
+              [rowKey]: nextActiveTabIdForWorktree
             },
             ptyIdsByTabId: applyRecordOperations(current.ptyIdsByTabId, [
               ...orphanDeletes,

@@ -1,11 +1,8 @@
 import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import {
-  getStructuredAgentSessionTabs,
-  structuredTabPaneKey,
-  type StructuredTab
-} from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { structuredTabPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'
@@ -45,8 +42,11 @@ export function getVisibleWorktreeBrowserActivityTabs(
 
 export const EMPTY_STRUCTURED_CHAT_WORKTREE_IDS: ReadonlySet<string> = new Set()
 const EMPTY_SLEPT_CHATS: StructuredChatSleptAtByPaneKey = {}
+// Keyed by the record itself, not the chat list: the set's VALUES are the bucket
+// keys, and a contested rekey (STA-4343) keeps the chat list's identity while the
+// bucket keys move — keying by the list would serve a stale set.
 const structuredChatWorktreeIds = new WeakMap<
-  readonly StructuredTab[],
+  Record<string, Tab[]>,
   WeakMap<StructuredChatSleptAtByPaneKey, ReadonlySet<string>>
 >()
 let lastStructuredChatWorktreeIds: ReadonlySet<string> = EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
@@ -59,16 +59,26 @@ export function getWorktreeIdsWithStructuredChat(
   if (!unifiedTabsByWorktree) {
     return EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
   }
-  // Keyed by the chat list, which keeps its identity across terminal title and focus writes.
-  const chats = getStructuredAgentSessionTabs(unifiedTabsByWorktree)
-  const cached = structuredChatWorktreeIds.get(chats)?.get(structuredChatSleptAtByPaneKey)
+  const cached = structuredChatWorktreeIds
+    .get(unifiedTabsByWorktree)
+    ?.get(structuredChatSleptAtByPaneKey)
   if (cached) {
     return cached
   }
+  // Why the bucket key and not `tab.worktreeId` (STA-4343): the paired-host mirror qualifies the
+  // record keys while the tab's own field stays the host's bare id, so the field would name the
+  // shared bucket and one host's chat would keep every claimant's card awake. The bucket is the
+  // spelling the reader asks about; an uncontested id's bucket is the bare id, as before.
   const computed = new Set<string>()
-  for (const tab of chats) {
-    if (structuredChatSleptAtByPaneKey[structuredTabPaneKey(tab)] === null) {
-      computed.add(tab.worktreeId)
+  for (const [worktreeId, tabs] of Object.entries(unifiedTabsByWorktree)) {
+    for (const tab of tabs) {
+      if (
+        isStructuredTab(tab) &&
+        structuredChatSleptAtByPaneKey[structuredTabPaneKey(tab)] === null
+      ) {
+        computed.add(worktreeId)
+        break
+      }
     }
   }
   const worktreeIds =
@@ -78,9 +88,9 @@ export function getWorktreeIdsWithStructuredChat(
         ? lastStructuredChatWorktreeIds
         : computed
   lastStructuredChatWorktreeIds = worktreeIds
-  const bySleptAt = structuredChatWorktreeIds.get(chats) ?? new WeakMap()
+  const bySleptAt = structuredChatWorktreeIds.get(unifiedTabsByWorktree) ?? new WeakMap()
   bySleptAt.set(structuredChatSleptAtByPaneKey, worktreeIds)
-  structuredChatWorktreeIds.set(chats, bySleptAt)
+  structuredChatWorktreeIds.set(unifiedTabsByWorktree, bySleptAt)
   return worktreeIds
 }
 

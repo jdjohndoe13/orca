@@ -57,6 +57,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     worktreeId,
     setTerminals,
     terminalsRef,
+    sessionRelay,
     setSessionTabs,
     setFileDocs,
     sessionTabsRef,
@@ -216,13 +217,17 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         }
         if (launch.landed && clientRef.current) {
           // Launches carry no navigation; persist the pick or this device stays on its old host tab.
-          void activateMobileSessionTab(clientRef.current, {
-            worktree: `id:${result.worktree}`,
-            tabId: launch.landed.id,
-            notifyClients: false,
-            navigation: 'caller',
-            intent: 'user'
-          }).catch(() => {})
+          void activateMobileSessionTab(
+            clientRef.current,
+            {
+              worktree: `id:${result.worktree}`,
+              tabId: launch.landed.id,
+              notifyClients: false,
+              navigation: 'caller',
+              intent: 'user'
+            },
+            sessionRelay
+          ).catch(() => {})
         }
       }
       const pendingActiveSessionTabId = pendingSelectionTabId(pendingSelectionRef.current)

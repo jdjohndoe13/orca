@@ -20,7 +20,10 @@ import {
   onLocalWorktreeScanGenerationForgotten,
   onWorktreeRouteInputsChanged
 } from './local-worktree-scan-generation'
-import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
+import {
+  isLiveWorktreeCatalogRoute,
+  setWorktreeCatalogRouteResolver
+} from './repo-worktree-catalog-route'
 import {
   acceptable,
   createDelayedFlight,
@@ -329,5 +332,13 @@ export function retireObsoleteWorktreeCatalogs(): void {
     if (!isLive(entry)) {
       retireEntry(key, entry)
     }
+  }
+}
+
+export function _resetWorktreeCatalogOwnerForTests(): void {
+  // Shared test workers outlive the runtime whose store registered the resolver.
+  setWorktreeCatalogRouteResolver(null)
+  for (const [key, entry] of entries) {
+    retireEntry(key, entry)
   }
 }

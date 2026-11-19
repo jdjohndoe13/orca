@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { useAppStore } from '../../../store/index'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { resolveWorkspaceRowKey } from '../../terminal-workspace-session-row'
 import type { TerminalController } from './use-terminal-controller'
 
 const BrowserPane = lazy(() => import('../../browser-pane/assemble-chrome/browser-workspace-pane'))
@@ -18,7 +19,12 @@ export function TerminalLegacyBrowserPanes({
     workspaceSurfaces
   } = controller
   const activeWorktreeBrowserTabs = useAppStore((state) =>
-    renderedActiveWorktreeId ? state.browserTabsByWorktree[renderedActiveWorktreeId] : undefined
+    // Why the row key: the surface list is bare-id keyed, so a contested id's browser row —
+    // host-qualified — has to be asked for by name. The active surface's host is the user's
+    // own pick, which the shared resolver honors over the catalog's first-wins row.
+    renderedActiveWorktreeId
+      ? state.browserTabsByWorktree[resolveWorkspaceRowKey(state, renderedActiveWorktreeId)]
+      : undefined
   )
   return (
     <div

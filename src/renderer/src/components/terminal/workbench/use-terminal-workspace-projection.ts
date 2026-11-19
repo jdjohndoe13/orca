@@ -3,6 +3,7 @@ import { useAppStore } from '../../../store/index'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import { setForegroundTerminalTabIds } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
+import { resolveWorkspaceRowKeyFromStore } from '../../terminal-workspace-session-row'
 import { useTerminalProviderSnapshotCapability } from '../provider-snapshots/use-terminal-provider-snapshot-capability'
 import { getEffectiveLayoutForWorktree as getEffectiveLayout } from '../workspace-mounting/split-group-mount'
 import { useContextualTour } from '../../contextual-tours/use-contextual-tour'
@@ -23,6 +24,7 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     activeView,
     activeWorktreeBrowserTabs,
     activeWorktreeId,
+    activeWorktreeSessionRowKey,
     activityTerminalPortals,
     ensureWorktreeRootGroup,
     groupsByWorktree,
@@ -49,12 +51,17 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     return () => setForegroundTerminalTabIds([])
   }, [foregroundTerminalTabIds])
 
+  // Why the row key and not the bare id: the workbench is bare-id keyed, so clicking another
+  // host's card of a colliding id changes only `activeWorkspaceExecutionHostId`. The bucket
+  // projection passes keys through, so the qualified row is already in this copy — the read
+  // just has to ask for it.
   const tabs = useMemo(
     () =>
-      renderedActiveWorktreeId !== null && Object.hasOwn(tabsByWorktree, renderedActiveWorktreeId)
-        ? tabsByWorktree[renderedActiveWorktreeId]
+      activeWorktreeSessionRowKey !== null &&
+      Object.hasOwn(tabsByWorktree, activeWorktreeSessionRowKey)
+        ? tabsByWorktree[activeWorktreeSessionRowKey]
         : [],
-    [renderedActiveWorktreeId, tabsByWorktree]
+    [activeWorktreeSessionRowKey, tabsByWorktree]
   )
   const terminalProviderSnapshotCapabilityRevision = useTerminalProviderSnapshotCapability(
     workspaceSessionReady && hydrationSucceeded
@@ -69,12 +76,21 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   }, [activeWorktreeId, ensureWorktreeRootGroup])
 
   const worktreeFiles = useWorktreeFiles(openFiles, renderedActiveWorktreeId)
-  const worktreeBrowserTabs = activeWorktreeBrowserTabs ?? []
   // Before host layout arrives, paired clients may own browser pages absent on host; include them so they remain closable.
+  // Why the row key lives in the store binding: `activeWorktreeBrowserTabs` is read through
+  // `readWorktreeSessionRow`, so a contested id's host-qualified browser row is the one bound here.
+  const worktreeBrowserTabs = activeWorktreeBrowserTabs ?? []
   const worktreeClientHostedBrowserRows = useClientHostedBrowserRows(renderedActiveWorktreeId ?? '')
   const getEffectiveLayoutForWorktree = useCallback(
     (worktreeId: string) =>
-      getEffectiveLayout(worktreeId, layoutByWorktree, groupsByWorktree, activeGroupIdByWorktree),
+      getEffectiveLayout(
+        // Why the row key: this runs for every mounted surface, and the surface list is bare-id
+        // keyed, so a contested id's layout/group rows have to be asked for by name.
+        resolveWorkspaceRowKeyFromStore(worktreeId),
+        layoutByWorktree,
+        groupsByWorktree,
+        activeGroupIdByWorktree
+      ),
     [activeGroupIdByWorktree, groupsByWorktree, layoutByWorktree]
   )
   const effectiveActiveLayout = renderedActiveWorktreeId

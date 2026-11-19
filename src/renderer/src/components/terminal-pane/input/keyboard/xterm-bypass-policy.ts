@@ -300,6 +300,10 @@ export function shouldBypassXtermKeyboardEvent(
   if (matchesClipboardBinding('Ctrl+C', event, 'linux') && hasSelection) {
     return true
   }
+  // Fork: Ctrl+Insert is the Windows copy chord; bypass so the native copy event fires.
+  if (matchesClipboardBinding('Ctrl+Insert', event, 'linux')) {
+    return true
+  }
   if (
     matchesClipboardBinding('Ctrl+V', event, 'linux') ||
     matchesClipboardBinding('Ctrl+Shift+V', event, 'linux') ||

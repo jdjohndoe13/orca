@@ -1,4 +1,5 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import { getWorkspaceIdFromSessionKey } from '../../../../../shared/workspace-session-worktree-key'
 import { carryActivationAdmissionDrained } from './activation-deferred-tab-admission'
 import { BackgroundMountTabOwners, EMPTY_WORKTREE_IDS } from './background-mount-tab-owners'
 
@@ -81,7 +82,8 @@ function pruneWorktreeBackgroundMountTabs(
   tabsByWorktree: Record<string, readonly { id: string }[]>,
   deferredMountTabIdsByWorktree: Map<string, ReadonlySet<string>> | undefined,
   byWorktree: Map<string, PrunedWorktreeSnapshot>,
-  sameTabsRecord: boolean
+  sameTabsRecord: boolean,
+  rowKeyOf: (worktreeId: string) => string
 ): boolean {
   const deferred = deferredMountTabIdsByWorktree?.get(worktreeId)
   const cached = byWorktree.get(worktreeId)
@@ -89,7 +91,11 @@ function pruneWorktreeBackgroundMountTabs(
   if (sameTabsRecord && cached && cached.allowed === tabIds && cached.deferred === deferred) {
     return false
   }
-  const worktreeTabs = tabsByWorktree[worktreeId]
+  // The owner is mount-keyed (bare id, like `mountedWorktreeIds`); the record is host-qualified
+  // for a contested id (STA-4343), so the tab row is read under the row key it actually lives
+  // under. The cache below is keyed by the bare id and stores the row it read, so the
+  // reference-stability fast paths keep working across the two spellings.
+  const worktreeTabs = tabsByWorktree[rowKeyOf(worktreeId)]
   if (
     cached &&
     cached.tabs === worktreeTabs &&
@@ -173,12 +179,20 @@ function pruneWorktreeBackgroundMountTabs(
   return true
 }
 
-/** Prune closed tabs without dropping whole-worktree or unrestricted mounts. */
+/**
+ * Prune closed tabs without dropping whole-worktree or unrestricted mounts.
+ *
+ * `rowKeyOf` maps an owner's bare id to the key its tab row lives under. The owner maps and
+ * `mountedWorktreeIds` are mount-keyed (one surface per workspace id) while the tab record is
+ * host-qualified for a contested id (STA-4343), so pruning without the mapping would find no
+ * live tabs for a contested id and prune every deferred tab as closed.
+ */
 export function pruneClosedBackgroundMountTabs(
   restrictions: Map<string, ReadonlySet<string>>,
   mountedWorktreeIds: Set<string>,
   tabsByWorktree: Record<string, readonly { id: string }[]>,
-  deferredMountTabIdsByWorktree?: Map<string, ReadonlySet<string>>
+  deferredMountTabIdsByWorktree?: Map<string, ReadonlySet<string>>,
+  rowKeyOf: (worktreeId: string) => string = (worktreeId) => worktreeId
 ): boolean {
   let cache = pruneClosedTabsCacheByRestrictions.get(restrictions)
   const trackedRestrictions = restrictions instanceof BackgroundMountTabOwners ? restrictions : null
@@ -252,7 +266,10 @@ export function pruneClosedBackgroundMountTabs(
   const byWorktree = cache.byWorktree
   let changed = false
   if (dirtyWorktreeIds !== null) {
-    for (const worktreeId of dirtyWorktreeIds) {
+    for (const dirtyWorktreeId of dirtyWorktreeIds) {
+      // The tabs delta names record keys — `host|id` for a contested row — while the owner maps
+      // are bare-id keyed, so translate before matching; a bare key is its own workspace id.
+      const worktreeId = getWorkspaceIdFromSessionKey(dirtyWorktreeId)
       const tabIds = restrictions.get(worktreeId)
       if (tabIds === undefined) {
         byWorktree.delete(worktreeId)
@@ -267,7 +284,8 @@ export function pruneClosedBackgroundMountTabs(
           tabsByWorktree,
           deferredMountTabIdsByWorktree,
           byWorktree,
-          sameTabsRecord
+          sameTabsRecord,
+          rowKeyOf
         )
       ) {
         changed = true
@@ -284,7 +302,8 @@ export function pruneClosedBackgroundMountTabs(
           tabsByWorktree,
           deferredMountTabIdsByWorktree,
           byWorktree,
-          sameTabsRecord
+          sameTabsRecord,
+          rowKeyOf
         )
       ) {
         changed = true

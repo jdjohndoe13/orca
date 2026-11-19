@@ -19,6 +19,8 @@ import {
   loadPairedBrowserTabCreator
 } from './paired-browser-tab-creator'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
+import { getWorkspaceIdFromSessionKey } from '../../../../../../shared/workspace-session-worktree-key'
+import { resolveWorkspaceSessionRowKey } from '../../../workspace-session-key'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
@@ -95,23 +97,25 @@ export function createBrowserTabActions(
       const drawHere = (): void => {
         set((s) => {
           options?.validateLinkPlacement?.(s)
+          // The rows live under the session key, `host|id` for a contested workspace id (STA-4343).
+          const rowKey = resolveWorkspaceSessionRowKey(s, worktreeId)
           return {
             browserTabsByWorktree: {
               ...s.browserTabsByWorktree,
-              [worktreeId]: [...(s.browserTabsByWorktree[worktreeId] ?? []), browserTab]
+              [rowKey]: [...(s.browserTabsByWorktree[rowKey] ?? []), browserTab]
             },
             browserPagesByWorkspace: {
               ...s.browserPagesByWorkspace,
               [workspaceId]: [page]
             },
-            ...browserTabOpenView(s, worktreeId, browserTab, page, options)
+            ...browserTabOpenView(s, worktreeId, browserTab, page, options, rowKey)
           }
         })
 
         const state = get()
-        const alreadyHasUnifiedTab = (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
-          (t) => t.contentType === 'browser' && t.entityId === workspaceId
-        )
+        const alreadyHasUnifiedTab = (
+          state.unifiedTabsByWorktree[resolveWorkspaceSessionRowKey(state, worktreeId)] ?? []
+        ).some((t) => t.contentType === 'browser' && t.entityId === workspaceId)
         if (!alreadyHasUnifiedTab) {
           const shouldActivate = options?.activate ?? true
           let created
@@ -152,7 +156,16 @@ export function createBrowserTabActions(
           page,
           options,
           showView: () => {
-            set((s) => browserTabOpenView(s, worktreeId, browserTab, page, options))
+            set((s) =>
+              browserTabOpenView(
+                s,
+                worktreeId,
+                browserTab,
+                page,
+                options,
+                resolveWorkspaceSessionRowKey(s, worktreeId)
+              )
+            )
             admitLinkPageMount()
           },
           drawHere
@@ -178,7 +191,10 @@ export function createBrowserTabActions(
       const state = get()
       // Why: the invoking group owns its workspace; global selection may already point elsewhere.
       const target = resolveCreationTarget(state, groupId)
-      const worktreeId = target.worktreeId
+      // Why the decode: the group lookup walks the record, so it can hand back the row key —
+      // `host|id` for a contested workspace id (STA-4343) — while every consumer below resolves
+      // a bare id. A bare key is returned unchanged.
+      const worktreeId = target.worktreeId ? getWorkspaceIdFromSessionKey(target.worktreeId) : null
       if (!worktreeId) {
         return
       }

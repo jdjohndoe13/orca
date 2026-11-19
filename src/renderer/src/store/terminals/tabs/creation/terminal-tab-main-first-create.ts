@@ -11,6 +11,7 @@ import {
   registerPendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { resolveWorkspaceSessionRowKey } from '../../../workspace-session-key'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { CommandOf } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '../../../types'
@@ -181,7 +182,12 @@ export function tryCreateTerminalTabMainFirst(args: {
   if (!isSplit && !canCreateTerminalTabThroughLocalFrames(state, worktreeId)) {
     return null
   }
-  const draft = buildTerminalTabDraft(state, worktreeId, shellOverride, options)
+  // Why the row key: the draft and both command builders read the worktree-keyed session
+  // records, and a contested workspace id (one repo on several execution hosts, STA-4343) keeps
+  // its rows under `host|id`. The command's `workspace` and the drafted tab's `worktreeId` stay
+  // bare — main's layout protocol and the per-host partition are keyed by the bare id.
+  const rowKey = resolveWorkspaceSessionRowKey(state, worktreeId)
+  const draft = buildTerminalTabDraft(state, worktreeId, shellOverride, options, undefined, rowKey)
   const command =
     split && splitGroupId
       ? buildSplitTerminalTabCreateCommand(
@@ -190,10 +196,18 @@ export function tryCreateTerminalTabMainFirst(args: {
           split,
           splitGroupId,
           draft,
-          options?.viewMode
+          options?.viewMode,
+          rowKey
         )
       : draft.orphanTerminalIds.size === 0
-        ? buildMainFirstTerminalTabCreateCommand(state, worktreeId, targetGroupId, draft, options)
+        ? buildMainFirstTerminalTabCreateCommand(
+            state,
+            worktreeId,
+            targetGroupId,
+            draft,
+            options,
+            rowKey
+          )
         : null
   if (!command) {
     return null

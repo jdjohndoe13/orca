@@ -1,4 +1,5 @@
 import { useAppStore } from '../../../store/index'
+import { readWorktreeSessionRow } from '../../terminal-workspace-session-row'
 import { useActivityTerminalPortals } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { TerminalWorkspaceFoundation } from './use-terminal-workspace-foundation'
@@ -40,8 +41,12 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
   const closeFile = appStoreActions.closeFile
   const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
   const pinFile = appStoreActions.pinFile
+  // Why the row key: the workbench is bare-id keyed, so a contested id's browser row —
+  // host-qualified — has to be asked for by name.
   const activeWorktreeBrowserTabs = useAppStore((state) =>
-    renderedActiveWorktreeId ? state.browserTabsByWorktree[renderedActiveWorktreeId] : undefined
+    renderedActiveWorktreeId
+      ? readWorktreeSessionRow(state, state.browserTabsByWorktree, renderedActiveWorktreeId)
+      : undefined
   )
   const createBrowserTab = appStoreActions.createBrowserTab
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
@@ -54,8 +59,12 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
   const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
   const ensureWorktreeRootGroup = appStoreActions.ensureWorktreeRootGroup
   const reconcileWorktreeTabModel = appStoreActions.reconcileWorktreeTabModel
+  // Why the row key: the order is read with the tabs it sorts, so a contested id must not sort
+  // one host's tabs by another host's stored order.
   const tabBarOrder = useAppStore((state) =>
-    renderedActiveWorktreeId ? state.tabBarOrderByWorktree[renderedActiveWorktreeId] : undefined
+    renderedActiveWorktreeId
+      ? readWorktreeSessionRow(state, state.tabBarOrderByWorktree, renderedActiveWorktreeId)
+      : undefined
   )
   const activityTerminalPortals: ActivityTerminalPortalTarget[] = useActivityTerminalPortals(
     activeView === 'activity'

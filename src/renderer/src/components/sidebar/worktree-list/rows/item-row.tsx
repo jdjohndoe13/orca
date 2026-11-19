@@ -8,8 +8,9 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { ContestedWorkspaceIds } from '../../../../../../shared/workspace-session-worktree-key'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
+import { isWorkspaceRowActive } from './workspace-row-activation'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
 import type { ActiveSurfaceVariant } from '../../workspace-card/controller/worktree-card-model'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
@@ -34,6 +35,8 @@ export type WorktreeItemRowContext = {
   nativeLineageDropTargetIdentity: string | null
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
+  // Gate for the contested-id guard in `isWorkspaceRowActive`; the store selector is identity-stable.
+  contestedWorktreeIds: ContestedWorkspaceIds
   currentWorktreeId: string | null
   highlightedRevealRowKey: string | null
   selectedWorktreeIds: ReadonlySet<string>
@@ -90,12 +93,24 @@ export function renderWorktreeItemRow(
     ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
     : null
   // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active, W4).
+  // The contested-id guard (STA-4343): a bare id can name a row on every paired host,
+  // so the active stamp's host must match too.
   const isActiveWorktree =
     !isWindowMarker &&
-    isActiveSidebarWorkspace(itemRow.worktree, {
-      worktreeId: ctx.activeWorktreeId,
-      hostId: ctx.activeWorkspaceExecutionHostId ?? null
-    })
+    isWorkspaceRowActive(
+      ctx.activeWorktreeId,
+      ctx.activeWorkspaceExecutionHostId,
+      itemRow.worktree,
+      ctx.contestedWorktreeIds
+    )
+  const isCurrentWorktree =
+    !isWindowMarker &&
+    isWorkspaceRowActive(
+      ctx.currentWorktreeId,
+      ctx.activeWorkspaceExecutionHostId,
+      itemRow.worktree,
+      ctx.contestedWorktreeIds
+    )
   return (
     <div
       key={itemRow.rowKey}
@@ -135,7 +150,7 @@ export function renderWorktreeItemRow(
         worktree={itemRow.worktree}
         repo={itemRow.repo}
         isActive={isActiveWorktree}
-        isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
+        isCurrentWorktree={isCurrentWorktree}
         // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
         isActiveSurface={!isWindowMarker && (forceActiveSurface || isActiveWorktree)}
         activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}

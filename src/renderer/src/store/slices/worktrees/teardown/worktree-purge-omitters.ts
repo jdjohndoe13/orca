@@ -14,7 +14,7 @@ import {
 } from '../../agent-status/structured-sessions/chat-read-mark-aliases'
 import { recordDraft } from '../../../record-transitions/keyed-record-transitions'
 import type { WorktreePurgeDoomedIds } from './worktree-purge-doomed-ids'
-import { omitRecordKeys } from './record-key-omission'
+import { omitRecordKeys, omitRecordKeysByWorktreeId } from './record-key-omission'
 
 export function createWorktreePurgeOmitters(
   s: AppState,
@@ -29,8 +29,10 @@ export function createWorktreePurgeOmitters(
     doomedPageIds,
     removedFileIds
   } = doomed
+  // Decode-aware: a contested id's rows live under `host|id` (STA-4343), and the purge
+  // must not orphan them — see `omitRecordKeysByWorktreeId`.
   const omitByWorktree = <T>(obj: Record<string, T>): Record<string, T> =>
-    omitRecordKeys(obj, worktreeIdSet)
+    omitRecordKeysByWorktreeId(obj, worktreeIdSet)
   const omitWorkspaceLineageByWorktree = (
     obj: Record<string, WorkspaceLineage>
   ): Record<string, WorkspaceLineage> =>

@@ -12,6 +12,7 @@ import {
   shouldMountBackgroundWorktreeTab,
   withUnadmittedMountTabIds
 } from '../../terminal/workspace-mounting/background-terminal-worktree-mount'
+import { resolveWorkspaceRowKey } from '../../terminal-workspace-session-row'
 import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'
@@ -67,17 +68,24 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
   ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element | null {
-  const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStore(
+  const { terminalTabs, unifiedTabs, groups, activeGroupId, rowKey } = useAppStore(
     useShallow((state) => {
-      const terminalTabs = state.tabsByWorktree[worktreeId]
+      // Why the row key: the surface is bare-id keyed (one per workspace id) while a contested
+      // id's rows live under `host|id`, so the read is resolved inside the selector — a host
+      // switch keeps the bare id and only the key can re-point it. The key is also the pane's
+      // mount identity: two hosts' rows can hold the SAME tab id (mirrored `web-terminal-<id>`),
+      // and an unchanged key leaves the pane attached to the other host's dead pty stream.
+      const rowKey = resolveWorkspaceRowKey(state, worktreeId)
+      const terminalTabs = state.tabsByWorktree[rowKey]
       if (!terminalTabs?.length) {
-        return EMPTY_OVERLAY
+        return { ...EMPTY_OVERLAY, rowKey }
       }
       return {
         terminalTabs,
-        unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
-        groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
-        activeGroupId: state.activeGroupIdByWorktree[worktreeId]
+        unifiedTabs: state.unifiedTabsByWorktree[rowKey] ?? EMPTY_UNIFIED_TABS,
+        groups: state.groupsByWorktree[rowKey] ?? EMPTY_GROUPS,
+        activeGroupId: state.activeGroupIdByWorktree[rowKey],
+        rowKey
       }
     })
   )
@@ -154,6 +162,13 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     return null
   }
 
+  // Why: the pane's mount identity is its React key, and the two rows of a contested id can
+  // hold the SAME tab id (mirrored `web-terminal-<hostTabId>`), so switching hosts must change
+  // the key or the pane never remounts and its xterm stays attached to the dead pty stream.
+  // An uncontested id resolves to the bare row key, keeping the exact bare key byte-identical.
+  const paneMountKey = (tabId: string): string =>
+    rowKey === worktreeId ? tabId : `${rowKey}|${tabId}`
+
   return (
     <>
       {terminalTabs.map((terminalTab) => {
@@ -163,7 +178,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
           // Only startup holds remain visible here; other visible deferred tabs are admitted in this render.
           return isVisible ? (
             <RetainedPaneHost
-              key={terminalTab.id}
+              key={paneMountKey(terminalTab.id)}
               worktreeId={worktreeId}
               groupId={assignment?.groupId}
               isVisible
@@ -184,7 +199,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
         }
         return (
           <TerminalOverlaySlot
-            key={terminalTab.id}
+            key={paneMountKey(terminalTab.id)}
             terminalTabId={terminalTab.id}
             terminalGeneration={terminalTab.generation}
             worktreeId={worktreeId}

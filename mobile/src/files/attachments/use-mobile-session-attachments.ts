@@ -19,6 +19,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     worktreeId,
     client,
     connState,
+    sessionRelay,
     hostCapabilities,
     activeHandle,
     pendingDiffNotesDelivery,
@@ -78,7 +79,8 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     onBeforeSend: resetPredictiveEchoForHandle,
     ptyModesRef,
     refreshCanPaste,
-    showToast
+    showToast,
+    sessionRelay
   })
 
   const flushPendingLiveInputBeforeAttachmentSend = useMobileAttachmentInputLeaseGate({

@@ -36,6 +36,7 @@ export function useWorktreeJumpPaletteOpenTabs({
   paletteStatusInputsActive,
   browserSortedWorktrees,
   workspaces,
+  contestedWorktreeIds,
   repoMap,
   repoByHostIdentity,
   worktreeOrder,
@@ -87,7 +88,8 @@ export function useWorktreeJumpPaletteOpenTabs({
       activeWorktreeId,
       activeWorkspaceExecutionHostId,
       activeTabType,
-      unifiedTabsByWorktree
+      unifiedTabsByWorktree,
+      contestedWorktreeIds
     })
   }, [
     paletteStatusInputsActive,
@@ -99,6 +101,7 @@ export function useWorktreeJumpPaletteOpenTabs({
     browserPagesByWorkspace,
     browserTabsByWorktree,
     browserSortedWorktrees,
+    contestedWorktreeIds,
     repoByHostIdentity,
     repoMap,
     unifiedTabsByWorktree,
@@ -119,7 +122,8 @@ export function useWorktreeJumpPaletteOpenTabs({
       groupsByWorktree,
       activeWorktreeId,
       activeWorkspaceExecutionHostId,
-      activeTabType
+      activeTabType,
+      contestedWorktreeIds
     })
   }, [
     paletteStatusInputsActive,
@@ -129,6 +133,7 @@ export function useWorktreeJumpPaletteOpenTabs({
     activeWorkspaceExecutionHostId,
     workspaces,
     browserSortedWorktrees,
+    contestedWorktreeIds,
     groupsByWorktree,
     repoByHostIdentity,
     repoMap,
@@ -169,6 +174,7 @@ export function useWorktreeJumpPaletteOpenTabs({
         chatNames,
         terminalLayoutsByTabId,
         paneForegroundAgentByPaneKey,
+        contestedWorktreeIds,
         t
       },
       liveTitleUpdates.dirtyWorktrees
@@ -188,6 +194,7 @@ export function useWorktreeJumpPaletteOpenTabs({
     agentStatusByPaneKey,
     browserSortedWorktrees,
     chatNames,
+    contestedWorktreeIds,
     groupsByWorktree,
     openFiles,
     repoMap,

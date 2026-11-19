@@ -27,6 +27,7 @@ export function useMobileSessionTerminalSubscription(
   const {
     client,
     clientId,
+    sessionRelay,
     terminalCwdRef,
     getTerminalPaneViewport,
     terminalUnsubsRef,
@@ -278,7 +279,8 @@ export function useMobileSessionTerminalSubscription(
           }
         },
         lifetime.end,
-        explicitOpenIntent
+        explicitOpenIntent,
+        sessionRelay
       )
 
       const unsub = lifetime.wrapUnsubscribe(() => {
@@ -305,6 +307,7 @@ export function useMobileSessionTerminalSubscription(
     [
       client,
       clientId,
+      sessionRelay,
       getTerminalRef,
       markNativeChatInputLeaseReady,
       scheduleDelayedAction,
