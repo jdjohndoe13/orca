@@ -97,6 +97,7 @@ import { RuntimeWorkspaceChangeEvents } from '../workspaces/catalog/runtime-work
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/bot-item-version-capability'
 import { resolveAvailableWindowsTerminalShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { readCachedGitBashAvailability } from '../../pty/shell-startup/git-bash'
+import { withOpenAccessRuntimeCapability } from '../rpc/server/pairing/open-access-mode'
 
 export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEvents {
   private cachedCapabilitiesMask = -1
@@ -139,7 +140,6 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const hasManagedServer = Boolean(getManagedServerActions())
     const hasRecipeVmWaker = Boolean(getRecipeVmWaker())
     const desktopBrowserBridge = isDesktopBrowserBridgeHostEnabled()
-    const olderUnreadHost = process.env.ORCA_E2E_OLDER_UNREAD_HOST === '1'
     const mobileWebBundle = hasValidBundledMobileWebBundle()
 
     const settings = this.store?.getSettings?.()
@@ -173,7 +173,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (hasManagedServer ? 1 << 18 : 0) |
       (hasRecipeVmWaker ? 1 << 19 : 0) |
       (desktopBrowserBridge ? 1 << 20 : 0) |
-      (olderUnreadHost ? 1 << 21 : 0) |
+      (process.env.ORCA_E2E_OLDER_UNREAD_HOST === '1' ? 1 << 21 : 0) |
       (mobileWebBundle ? 1 << 22 : 0) |
       (clientPagesTakeAnyProfile ? 1 << 23 : 0) |
       (floatingWorkspaceEnabled ? 1 << 24 : 0) |
@@ -300,7 +300,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       liveLeafCount: this.leaves.size,
       runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
       minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-      capabilities,
+      capabilities: withOpenAccessRuntimeCapability(capabilities),
       ...(degradations ? { degradations } : {}),
       worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_MIN_RETENTION_MS },
       ...(windowsProcessStartTimeAvailable ? { windowsProcessStartTimeAvailable } : {}),

@@ -304,6 +304,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
     : withRemoteRuntimeFramingFallback(connection.hostPublicKeyB64, {
         attempt,
         signal,
+        // Open-access dial: v2-forced with no fallback, so the latch never sees the placeholder key.
+        trustOnFirstUse: connection.trustOnFirstUse === true,
         readStatus: (handshake) =>
           sendRemoteRuntimeRequestOnOwnSocket<RuntimeStatus>(
             connection,

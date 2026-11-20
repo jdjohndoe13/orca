@@ -107,7 +107,8 @@ export function createEnvironmentFromPairingOffer(args: {
         label: 'WebSocket',
         endpoint: args.offer.endpoint,
         deviceToken: args.offer.deviceToken,
-        publicKeyB64: args.offer.publicKeyB64
+        publicKeyB64: args.offer.publicKeyB64,
+        ...(args.offer.openAccess ? { openAccess: true as const } : {})
       }
     ],
     preferredEndpointId: endpointId
@@ -187,7 +188,8 @@ export function getPreferredPairedRuntimeConnection(
       endpoint: endpoint.endpoint,
       deviceToken: endpoint.deviceToken,
       publicKeyB64: endpoint.publicKeyB64,
-      pairedDeviceId: environment.pairedDeviceId
+      pairedDeviceId: environment.pairedDeviceId,
+      openAccess: endpoint.openAccess
     })
   // The owner's paired device viewing a teammate's workspace names it on its own connection there.
   const teammateView = pairedTeammateViewAuth(environment.id)
@@ -203,7 +205,8 @@ export function getPreferredPairingOffer(environment: PreferredEndpointSource): 
     endpoint: endpoint.endpoint,
     deviceToken: endpoint.deviceToken,
     publicKeyB64: endpoint.publicKeyB64,
-    ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {})
+    ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
+    ...(endpoint.openAccess ? { openAccess: true as const } : {})
   }
 }
 

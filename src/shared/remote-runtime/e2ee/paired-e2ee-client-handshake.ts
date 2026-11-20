@@ -98,6 +98,8 @@ export type PairedE2EEClientHandshakeArgs = {
   ciphers?: readonly MobileE2EEV2Cipher[]
   clientKeyPair?: PairedE2EEKeyPair
   clientNonce?: Uint8Array
+  /** Open-access dial: pin the ready's key instead of comparing (see PairedE2EEV2ClientSessionArgs). */
+  trustOnFirstUse?: boolean
 }
 
 export function createPairedE2EEClientHandshake(
@@ -195,7 +197,8 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
     relayHostId: args.relayHostId,
     ciphers: args.ciphers,
     clientKeyPair: args.clientKeyPair,
-    clientNonce: args.clientNonce
+    clientNonce: args.clientNonce,
+    trustOnFirstUse: args.trustOnFirstUse
   })
   const sealTokenAuth = (
     credential: PairedE2EETokenCredential,

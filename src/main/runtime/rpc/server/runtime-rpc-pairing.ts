@@ -54,6 +54,14 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     return this.botShareDevices
   }
 
+  /**
+   * Why: the share dialog's IPC handlers read/write the open-access mode file beside the
+   * device registry, so they must resolve the same userData dir the server persists to.
+   */
+  getPairingUserDataPath(): string {
+    return this.userDataPath
+  }
+
   /** A device that signs in through Relay on its own: a phone, or a teammate's share device. */
   isRelayClientDevice(deviceId: string): boolean {
     const device = this.deviceRegistry?.getDevice(deviceId)

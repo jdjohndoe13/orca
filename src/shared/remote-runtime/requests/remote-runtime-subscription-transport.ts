@@ -43,7 +43,10 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
   })
   const deadline = performance.now() + timeoutMs
   for (let retried = false; ; retried = true) {
-    const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)
+    const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64, {
+      // Open-access dial: pins the key the host presents instead of comparing (v2-forced).
+      trustOnFirstUse: connection.trustOnFirstUse === true
+    })
     const attemptTimeoutMs = retried ? Math.ceil(deadline - performance.now()) : timeoutMs
     try {
       return await dialRemoteRuntimeSubscription({

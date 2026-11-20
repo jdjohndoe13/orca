@@ -70,11 +70,15 @@ export const runtimeEnvironmentsApi = {
     name: string
     pairingCode: string
     allowLoopback?: boolean
+    endpointOverride?: string
+    deviceTokenOverride?: string
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:verifyAndAddFromPairingCode', args),
   repairFromPairingCode: (args: {
     selector: string
     pairingCode: string
+    endpointOverride?: string
+    deviceTokenOverride?: string
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:repairFromPairingCode', args),
   bindTeammateView: (args: { view: string; environmentId: string }): Promise<void> =>
@@ -139,6 +143,11 @@ export const runtimeEnvironmentsApi = {
     ipcRenderer.on(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
     return () => ipcRenderer.removeListener(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
   },
+  // Fork extension: the host's own "accept any access key" LAN mode, read/written by the share dialog.
+  getOpenAccessMode: (): Promise<{ acceptAnyAccessKey: boolean }> =>
+    ipcRenderer.invoke('runtimeEnvironments:getOpenAccessMode'),
+  setOpenAccessMode: (args: { acceptAnyAccessKey: boolean }): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('runtimeEnvironments:setOpenAccessMode', args),
   retryConnectionsNow: (): Promise<void> =>
     ipcRenderer.invoke('runtimeEnvironments:retryConnectionsNow'),
   call: (args: {
