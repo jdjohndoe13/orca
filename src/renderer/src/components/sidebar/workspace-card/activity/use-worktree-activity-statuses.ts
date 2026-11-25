@@ -88,10 +88,7 @@ function rowKeyFor(state: AppState, row: string | WorktreeActivityStatusRow): st
     : resolveWorkspaceSessionKey(state, row.id, row.hostId)
 }
 
-function statusFor(
-  state: AppState,
-  row: string | WorktreeActivityStatusRow
-): WorktreeStatus {
+function statusFor(state: AppState, row: string | WorktreeActivityStatusRow): WorktreeStatus {
   return typeof row === 'string'
     ? selectWorktreeActivityStatus(state, row)
     : selectWorktreeActivityStatus(state, row.id, row.hostId)

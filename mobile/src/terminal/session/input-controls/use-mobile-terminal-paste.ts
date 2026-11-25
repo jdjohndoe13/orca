@@ -195,12 +195,8 @@ export function useMobileTerminalPaste({
         // Why: a mirrored row's paste chunks ride the gateway relay; the local
         // path keeps the ordered-input seam unchanged.
         const sendChunk = (text: string) =>
-          forwardOrLocal(
-            currentClient,
-            sessionRelay,
-            'terminal.send',
-            buildChunkParams(text),
-            () => sendTerminalUserInput(currentClient, buildChunkParams(text))
+          forwardOrLocal(currentClient, sessionRelay, 'terminal.send', buildChunkParams(text), () =>
+            sendTerminalUserInput(currentClient, buildChunkParams(text))
           ).then(
             (response) => terminalInputSend.interpret(response) === true,
             () => false

@@ -29,6 +29,7 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   nativeLineageDropTargetIdentity: null,
   activeWorktreeId: null,
   activeWorkspaceExecutionHostId: null,
+  contestedWorktreeIds: new Set(),
   currentWorktreeId: null,
   highlightedRevealRowKey: null,
   selectedWorktreeIds: new Set(),
