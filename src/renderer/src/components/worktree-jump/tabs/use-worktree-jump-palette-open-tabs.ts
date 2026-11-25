@@ -14,13 +14,13 @@ import type { SearchableWorkspaceTab } from '@/lib/workspace/search/tabs/workspa
 import { createWorkspaceTabPaletteIndex } from '@/lib/workspace/search/tabs/workspace-tab-palette-index'
 
 import { searchWorkspaceTabs } from '@/lib/workspace/search/tabs/workspace-tab-palette-results'
+import { buildPaletteWorktreeItems } from './worktree-jump-palette-worktree-items'
 import type { WorktreeJumpPaletteOpenTabsInput } from './worktree-jump-palette-open-tabs-input'
 import {
   buildBrowserPaletteItems,
   buildOpenTabPaletteItems,
   buildSimulatorPaletteItems,
-  buildWorkspaceTabPaletteItems,
-  buildWorktreePaletteItems
+  buildWorkspaceTabPaletteItems
 } from './worktree-jump-palette-open-tab-items'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
@@ -251,11 +251,11 @@ export function useWorktreeJumpPaletteOpenTabs({
   )
   const worktreeItems = useMemo(
     () =>
-      buildWorktreePaletteItems({
+      buildPaletteWorktreeItems({
         worktreeMatches,
-        resolveWorktree,
+        hasQuery,
         hidesPaletteWorkspace,
-        hasQuery
+        resolveWorktree
       }),
     [hasQuery, hidesPaletteWorkspace, resolveWorktree, worktreeMatches]
   )

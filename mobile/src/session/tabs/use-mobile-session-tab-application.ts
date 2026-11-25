@@ -6,8 +6,6 @@ import { orphanedMarkdownDraftTabs } from '../../files/session-documents/orphane
 import {
   pendingSelectionHandle,
   pendingSelectionTabId,
-  pinsLaunchedTerminal,
-  resolveLaunchedSelection,
   withoutPendingHandle,
   withoutPendingTabId
 } from './pending-session-selection'
@@ -26,11 +24,9 @@ import {
   useSessionSnapshotGate
 } from './session-tab-snapshot-gate'
 import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-health'
-import { getActiveTabIdForHandle } from './terminal-tab-selection'
+import { applyLandedLaunchSelection, getActiveTabIdForHandle } from './terminal-tab-selection'
 import { rememberClosingTerminalHandles } from './closing-terminal-tab-handles'
 import { resolveActiveSessionTab } from './active-session-tab'
-import { activateMobileSessionTab } from './mobile-session-tab-activation'
-import { releaseTerminalCreateLock } from '../../terminal/session/creation/terminal-create-lock'
 import { withSessionTabStatusReceipts } from './mobile-session-tab-status-clock'
 import { withRememberedNativeChatIdentity } from '../native-chat/conversation/mobile-native-chat-eligibility'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
@@ -47,8 +43,7 @@ import {
   applyActiveTabTerminalSelection,
   clearPendingTerminalSelection,
   dropExitedTerminalPick,
-  releaseUnlistedActiveTerminal,
-  setPendingOpenTarget
+  releaseUnlistedActiveTerminal
 } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 
 export function useMobileSessionTabApplication(scope: MobileSessionTerminalListModel) {
@@ -57,7 +52,6 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     worktreeId,
     setTerminals,
     terminalsRef,
-    sessionRelay,
     setSessionTabs,
     setFileDocs,
     sessionTabsRef,
@@ -80,7 +74,6 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     initialSessionAutoCreateRef,
     unsubscribeTerminal,
     lastKnownTerminalCountRef,
-    clientRef,
     setSplitTerminalHandles
   } = scope
   const { applySenderResult, ...senderSync } = useMobileSessionSenderSync(hostId, worktreeId)
@@ -203,32 +196,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         clearPendingTerminalSelection(scopeRef.current, true)
         pendingBrowserFocusPageIdRef.current = null
       } else {
-        const pending = pendingSelectionRef.current
-        const launch = resolveLaunchedSelection(pending, nextTabs)
-        pendingSelectionRef.current = launch.selection
-        if (launch.landed && pending?.kind === 'launched') {
-          // Release creation when its tab lands; prompt delivery can delay the reply by a minute.
-          releaseTerminalCreateLock(scopeRef.current, pending.lock)
-          // Pin before arming the open target: choosing the terminal view clears it as an explicit open.
-          if (pinsLaunchedTerminal(pending, launch.landed, scopeRef.current.nativeChatController)) {
-            scopeRef.current.nativeChatController.setTabView(launch.landed.id, 'terminal')
-          }
-          setPendingOpenTarget(scopeRef.current, launch.landed.id)
-        }
-        if (launch.landed && clientRef.current) {
-          // Launches carry no navigation; persist the pick or this device stays on its old host tab.
-          void activateMobileSessionTab(
-            clientRef.current,
-            {
-              worktree: `id:${result.worktree}`,
-              tabId: launch.landed.id,
-              notifyClients: false,
-              navigation: 'caller',
-              intent: 'user'
-            },
-            sessionRelay
-          ).catch(() => {})
-        }
+        applyLandedLaunchSelection(scopeRef.current, result, nextTabs)
       }
       const pendingActiveSessionTabId = pendingSelectionTabId(pendingSelectionRef.current)
       const pendingActiveTerminalHandle = pendingSelectionHandle(pendingSelectionRef.current)
