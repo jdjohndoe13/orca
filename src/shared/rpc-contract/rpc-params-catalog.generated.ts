@@ -936,7 +936,7 @@ import {
   RuntimeEnvironmentGatewayCallParamsSchema,
   RuntimeEnvironmentGatewaySubscribeParamsSchema,
   RuntimeEnvironmentGatewayUnsubscribeParamsSchema
-} from './runtime-environment-relay-params'
+} from './runtime-environment-gateway-params'
 import { OpenFileTab } from './session-tabs/session-tab-open-file-params'
 import {
   SessionTabsSubscribeAllParams,
