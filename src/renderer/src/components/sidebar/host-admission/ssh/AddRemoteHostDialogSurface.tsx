@@ -10,6 +10,7 @@ import { AddRemoteHostSshConfigPicker } from './AddRemoteHostSshConfigPicker'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
 import { AddRemoteHostServerFormPanel } from './AddRemoteHostServerFormPanel'
 import { AddWslHostDialogBody } from '../wsl/AddWslHostDialogBody'
+import { AddRemoteHostHubForm } from './AddRemoteHostHubForm'
 import {
   addAllSshConfigHostsToOrca,
   loadSshConfigHostsForPicker,
@@ -21,7 +22,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
 
-export type AddRemoteHostMode = 'ssh' | 'server' | 'wsl'
+export type AddRemoteHostMode = 'ssh' | 'server' | 'wsl' | 'hub'
 
 export type AddRemoteHostDialogProps = {
   mode: AddRemoteHostMode | null
@@ -82,13 +83,7 @@ export function AddRemoteHostDialog({
         trimmedServerAccessKey,
         allowLoopback
       }),
-    [
-      allowLoopback,
-      hasServerLink,
-      parsedServerLink,
-      trimmedServerAccessKey,
-      trimmedServerAddress
-    ]
+    [allowLoopback, hasServerLink, parsedServerLink, trimmedServerAccessKey, trimmedServerAddress]
   )
   const serverFormCanSubmit = serverName.trim() !== '' && serverFormCanSubmitCore
   const setSshTargetsMetadata = appStoreActions.setSshTargetsMetadata
@@ -333,6 +328,16 @@ export function AddRemoteHostDialog({
           <AddWslHostDialogBody
             key={wslDistro}
             initialDistro={wslDistro}
+            adding={isSaving}
+            onAddingChange={setIsSaving}
+            onAdded={() => {
+              reset()
+              onOpenChange(null)
+            }}
+            onCancel={close}
+          />
+        ) : renderMode === 'hub' ? (
+          <AddRemoteHostHubForm
             adding={isSaving}
             onAddingChange={setIsSaving}
             onAdded={() => {

@@ -44,7 +44,11 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:moveOrcadDelta',
   'runtimeEnvironments:keepOrcadServerVersion',
   'runtimeEnvironments:allowOrcadMoveLeavingBehind',
-  'runtimeEnvironments:retryConnectionsNow'
+  'runtimeEnvironments:retryConnectionsNow',
+  'runtimeEnvironments:listHubLinks',
+  'runtimeEnvironments:addHubLink',
+  'runtimeEnvironments:removeHubLink',
+  'runtimeEnvironments:syncHubLinks'
 ] as const
 
 export type RuntimeEnvironmentHandlerChannel = (typeof RUNTIME_ENVIRONMENT_HANDLER_CHANNELS)[number]
