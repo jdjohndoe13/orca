@@ -1,6 +1,5 @@
 import { trackHostRequest } from '../../query/host-request-stall'
 import { sessionTabsListRead } from './mobile-session-tab-read-operations'
-import { fetchSessionTabsList, type RelayTabsSource } from '../mobile-remote-runtime-session-tabs'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import type {
   MobileSessionTabsStreamHealthOptions,
@@ -13,16 +12,6 @@ import type {
 } from './mobile-session-tabs-stream-health-types'
 
 export type { SessionTabsApplyOutcome, SessionTabsStreamSource }
-
-// The relay stamp the mirrored-row controller carries: null/undefined keeps the
-// local list+subscribe path, 'pending' parks every read while the row's host
-// stamp is unresolved, 'relay' polls the list through the gateway call.
-type StreamHealthOptionsWithRelay<Result, Tab> = MobileSessionTabsStreamHealthOptions<
-  Result,
-  Tab
-> & {
-  relay?: RelayTabsSource | null
-}
 
 export class MobileSessionTabsStreamHealth<Result, Tab> {
   private readonly inFlight = new Map<string, RequestCohort>()
@@ -37,7 +26,7 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   private reconciliationActive = false
   private disposed = false
 
-  constructor(private readonly options: StreamHealthOptionsWithRelay<Result, Tab>) {
+  constructor(private readonly options: MobileSessionTabsStreamHealthOptions<Result, Tab>) {
     this.generation = this.readGeneration()
     this.applicationRevision = this.readApplicationRevision()
   }
@@ -76,7 +65,7 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
 
   poll(): Promise<void> | null {
     this.syncGeneration()
-    if (!this.reconciliationActive || this.options.relay?.mode === 'pending') {
+    if (!this.reconciliationActive) {
       return null
     }
     const recoveryNeeded = this.options.hasRecoveryNeed()
@@ -190,7 +179,7 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   }
 
   private startCurrentRequest(retry = false): Promise<void> {
-    if (this.disposed || !this.reconciliationActive || this.options.relay?.mode === 'pending') {
+    if (this.disposed || !this.reconciliationActive) {
       return Promise.resolve()
     }
     const key = `${this.generation}:${this.barrier}`
@@ -238,10 +227,13 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   private async runRequest(owner: RequestOwner): Promise<boolean> {
     try {
       this.options.onFetchStarted?.()
-      const { client, relay, scope } = this.options
-      // fetchSessionTabsList routes the relay (gateway call) vs the local
-      // session.tabs.list itself; the stall tracker wraps both.
-      const response = await trackHostRequest(client, fetchSessionTabsList(client, relay, scope))
+      const { client, scope } = this.options
+      // The stall tracker wraps the local list read; the relay vehicle it used to
+      // also cover is gone — the hub dials each instance directly.
+      const response = await trackHostRequest(
+        client,
+        sessionTabsListRead.request(client, { worktree: scope })
+      )
       if (!this.isCurrentGeneration(owner.generation)) {
         return false
       }

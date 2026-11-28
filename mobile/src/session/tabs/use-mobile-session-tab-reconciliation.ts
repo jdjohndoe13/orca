@@ -7,7 +7,6 @@ import { MOBILE_AI_VAULT_CAPABILITY } from '../../agent-history/agent-history-ca
 import { TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../../src/shared/program-status/protocol'
 import { structuredAgentSessionHostSupport } from '../native-chat/agent-session/mobile-structured-agent-session-host-support'
-import { resolveRelayTabsSource } from '../mobile-remote-runtime-session-tabs'
 import { runAcceptedMobileSessionTabsEffects } from './mobile-session-tabs-accepted-effects'
 import type { SessionTabsStreamSource } from './mobile-session-tabs-stream-health'
 import { useMobileSessionTabsFetchReporting } from './use-mobile-session-tabs-fetch-reporting'
@@ -29,8 +28,6 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     worktreeId,
     client,
     connState,
-    worktreeHostId,
-    worktreeStampKnown,
     sessionTabsRef,
     setSessionTabs,
     activeSessionTabIdRef,
@@ -145,9 +142,6 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     },
     [noteSenderSyncFailure, sessionTabsFetchReporting]
   )
-  // Mirrored (runtime-backed) rows read their tabs through the gateway relay;
-  // the stamp rides the same `worktree.show` read the live title uses.
-  const relay = resolveRelayTabsSource(worktreeHostId, worktreeStampKnown)
   const {
     fetchSessionTabs,
     ensureSessionTabs,
@@ -158,7 +152,6 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     client,
     connState,
     worktreeId,
-    relay,
     applySessionTabs,
     consumeAcceptedSessionTabs,
     observeListResult: observeListSenderResult,

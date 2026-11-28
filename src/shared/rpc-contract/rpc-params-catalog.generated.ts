@@ -932,11 +932,6 @@ import {
 } from './projects/repo-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
-import {
-  RuntimeEnvironmentGatewayCallParamsSchema,
-  RuntimeEnvironmentGatewaySubscribeParamsSchema,
-  RuntimeEnvironmentGatewayUnsubscribeParamsSchema
-} from './runtime-environment-gateway-params'
 import { OpenFileTab } from './session-tabs/session-tab-open-file-params'
 import {
   SessionTabsSubscribeAllParams,
@@ -2423,10 +2418,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.clientEvents.claimLegacyJournalRetirement': ClaimLegacyJournalRetirementParams,
   'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
-  'runtimeEnvironment.call': RuntimeEnvironmentGatewayCallParamsSchema,
-  'runtimeEnvironment.downstream.list': null,
-  'runtimeEnvironment.downstream.subscribe': RuntimeEnvironmentGatewaySubscribeParamsSchema,
-  'runtimeEnvironment.downstream.unsubscribe': RuntimeEnvironmentGatewayUnsubscribeParamsSchema,
   'runtimeEnvironment.wakeRecipeVm': RecipeVmWakeParams,
   'session.readTerminalScrollback': SessionReadTerminalScrollbackParams,
   'session.tabs.activate': BotLinkActivateTab,

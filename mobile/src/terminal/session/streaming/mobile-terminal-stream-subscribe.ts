@@ -1,4 +1,3 @@
-import type { RelayTabsSource } from '../../../session/mobile-remote-runtime-session-tabs'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { isTerminalSubscribedAck } from '../../../transport/rpc/rpc-client-terminal-subscription'
 import { isTerminalCoveredByNativeChat } from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
@@ -275,20 +274,13 @@ export function createMobileTerminalStreamLifetime(args: {
   }
 }
 
-/**
- * Opens the terminal's output stream, or its gateway bridge when the workspace
- * is mirrored (runtime-backed). The bridge is the same `terminal.subscribe`
- * wrapped in the `downstream.subscribe` vehicle: the gateway re-emits the
- * upstream host's events unwrapped and forwards its binary frames, so the
- * caller's event handler sees the same stream either way.
- */
+/** Opens the terminal's output stream, releasing the subscribing marker on a synchronous failure. */
 export function subscribeMobileTerminalSafely(
   client: Pick<RpcClient, 'subscribe'>,
   params: Record<string, unknown>,
   onData: Parameters<RpcClient['subscribe']>[2],
   onSynchronousError: () => void,
-  intent?: ExplicitOpenIntentTracker,
-  relay?: RelayTabsSource | null
+  intent?: ExplicitOpenIntentTracker
 ): () => void {
   const requestParams = intent?.userOpenIntent ? { ...params, intent: 'user' as const } : params
   const handleData: Parameters<RpcClient['subscribe']>[2] = (result) => {
@@ -297,22 +289,8 @@ export function subscribeMobileTerminalSafely(
     }
     onData(result)
   }
-  const bridge =
-    relay?.mode === 'relay'
-      ? {
-          gatewayEnvironmentId: relay.gatewayEnvironmentId,
-          method: 'terminal.subscribe',
-          params: requestParams
-        }
-      : null
   try {
-    return bridge
-      ? client.subscribe(
-          'runtimeEnvironment.downstream.subscribe',
-          bridge,
-          intent ? handleData : onData
-        )
-      : client.subscribe('terminal.subscribe', requestParams, intent ? handleData : onData)
+    return client.subscribe('terminal.subscribe', requestParams, intent ? handleData : onData)
   } catch {
     onSynchronousError()
     return () => {}

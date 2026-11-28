@@ -1,4 +1,4 @@
-import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
+import { connectRelayedWslHost } from '../relayed-wsl/relayed-wsl-host-calls'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
 import { onRelayedWslHostListStale } from '../relayed-wsl/relayed-wsl-host-connection'
@@ -11,11 +11,7 @@ import {
   clearPairedTeammateViews
 } from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
 import { onTeamSharingSwitched, teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
-import {
-  callFromWindow,
-  type RecordRuntimeEnvironmentAnswer,
-  type WindowCallArgs
-} from './runtime-environment-window-call'
+import type { RecordRuntimeEnvironmentAnswer } from './runtime-environment-window-call'
 import { manuallyDisconnectedResponse } from '../requests/runtime-environment-call-failure'
 import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
 import {
@@ -46,24 +42,16 @@ import {
   registerRuntimeEnvironmentRemoveHandler,
   type ConnectivityHandlerOptions
 } from './runtime-environment-remove-handler'
-import {
-  answerSharedHostFirst,
-  sharedHostEndedAnswer
-} from '../requests/runtime-environment-shared-hosts'
-import {
-  prepareSharedHostOutboundParams,
-  scopeSharedHostWindowResponse
-} from '../shared-host-folder-scope'
+import { registerPassiveCallHandler } from './runtime-environment-passive-call-handler'
+import { sharedHostEndedAnswer } from '../requests/runtime-environment-shared-hosts'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
 import {
-  answerTeammateViewCall,
   answerTeammateViewStatus,
   isHostWindowDocument
 } from '../teammate-view/teammate-view-channel'
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
-import { callDownstreamEnvironment } from '../runtime-environment-relay-routing'
 import { engageOnEnvironmentConnected } from '../runtime-environment-repo-catalog-triggers'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
@@ -268,60 +256,6 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
         return gateStatusResponseWithClientPolicy(response)
       }
       return response
-    }
-  )
-}
-
-function registerPassiveCallHandler(
-  getUserDataPath: () => string,
-  readDesktopConnectorAccount: () => string | null,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer,
-  settingsReader?: RemoteServerPolicySettingsReader
-): void {
-  ipcMain.handle(
-    'runtimeEnvironments:call',
-    async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
-      if (isTeammateViewSelector(args.selector)) {
-        return answerTeammateViewCall(args, isHostWindowDocument(event))
-      }
-      const relayed = relayedWslHostCall(getUserDataPath(), args)
-      if (relayed) {
-        return relayed
-      }
-      // Un-scope before answerSharedHostFirst and main-side observers so held sends and records stay raw.
-      const rawParams = prepareSharedHostOutboundParams(args.selector, args.method, args.params)
-      // A shared agent's share answers first, before its host is resolved (an ended one isn't).
-      const response = await answerSharedHostFirst(
-        args.selector,
-        args.method,
-        rawParams,
-        async (method, params) => {
-          const environment = await resolveEnvironment(getUserDataPath(), args.selector)
-          if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-            return manuallyDisconnectedResponse(environment)
-          }
-          // A downstream view row dials through its gateway, never directly: the
-          // route endpoint may name the gateway's offer, and only the relay hops
-          // (and unwraps) the upstream host's envelope for capability probes etc.
-          if (environment.gatewayEnvironmentId) {
-            return callDownstreamEnvironment(getUserDataPath(), environment, {
-              method,
-              params,
-              timeoutMs: args.timeoutMs,
-              expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
-              expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId
-            })
-          }
-          return callFromWindow(
-            getUserDataPath,
-            recordAnswer,
-            { ...args, method, params },
-            settingsReader,
-            readDesktopConnectorAccount
-          )
-        }
-      )
-      return scopeSharedHostWindowResponse(args.selector, args.method, response)
     }
   )
 }

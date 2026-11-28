@@ -12,8 +12,6 @@ import { epoch } from '../../input-delivery/mobile-terminal-input-owner'
 import { useCallback, useRef, type RefObject } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import { terminalInputSend } from '../../host-operations/mobile-terminal-operations'
-import { forwardOrLocal } from '../../../session/mobile-remote-runtime-forwarded-call'
-import type { RelayTabsSource } from '../../../session/mobile-remote-runtime-session-tabs'
 import { useClipboardReader } from '../../../platform/clipboard/clipboard'
 import type { TerminalModes } from '../../webview/terminal-webview-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -63,7 +61,6 @@ type UseMobileTerminalPasteOptions = {
   readonly ptyModesRef: RefObject<Map<string, TerminalModes>>
   readonly refreshCanPaste: () => void
   readonly showToast: (message: string, durationMs?: number) => void
-  readonly sessionRelay?: RelayTabsSource | null
 }
 
 export function useMobileTerminalPaste({
@@ -86,8 +83,7 @@ export function useMobileTerminalPaste({
   onSuccess,
   ptyModesRef,
   refreshCanPaste,
-  showToast,
-  sessionRelay
+  showToast
 }: UseMobileTerminalPasteOptions): (text?: string) => Promise<void> {
   // Read images through native media handles: inline clipboard base64 can exceed the bridge reply cap.
   const clipboard = useClipboardReader()
@@ -192,28 +188,22 @@ export function useMobileTerminalPaste({
             ? { client: { id: deviceTokenRef.current, type: 'mobile' as const } }
             : {})
         })
-        // Why: a mirrored row's paste chunks ride the gateway relay; the local
-        // path keeps the ordered-input seam unchanged.
         const sendChunk = (text: string) =>
-          forwardOrLocal(currentClient, sessionRelay, 'terminal.send', buildChunkParams(text), () =>
-            sendTerminalUserInput(currentClient, buildChunkParams(text))
-          ).then(
+          sendTerminalUserInput(currentClient, buildChunkParams(text)).then(
             (response) => terminalInputSend.interpret(response) === true,
             () => false
           )
         // Enqueue every chunk atomically as 1 waiter with no tail merging so >8 MiB pastes stay within
         // cap, frames stay <= 64 KiB, and keyboard input cannot land inside a bracketed paste.
-        // The batch seam is the local socket's ordered queue; a relayed paste sends chunk by chunk.
         const pasteEpoch = epoch(currentClient)
         const chunks = splitTerminalInputChunks(payload, PASTE_SEND_CHUNK_BYTES)
-        const results =
-          sendTerminalUserInputChunks && sessionRelay?.mode !== 'relay'
-            ? await sendTerminalUserInputChunks(currentClient, chunks.map(buildChunkParams)).then(
-                (responses) =>
-                  responses.map((response) => terminalInputSend.interpret(response) === true),
-                () => chunks.map(() => false)
-              )
-            : await Promise.all(chunks.map((chunk) => sendChunk(chunk)))
+        const results = sendTerminalUserInputChunks
+          ? await sendTerminalUserInputChunks(currentClient, chunks.map(buildChunkParams)).then(
+              (responses) =>
+                responses.map((response) => terminalInputSend.interpret(response) === true),
+              () => chunks.map(() => false)
+            )
+          : await Promise.all(chunks.map((chunk) => sendChunk(chunk)))
         const firstRefused = results.indexOf(false)
         if (firstRefused > 0 && bracketed && epoch(currentClient) === pasteEpoch) {
           // Close a bracketed paste whose start landed so the program leaves paste mode.
@@ -273,7 +263,6 @@ export function useMobileTerminalPaste({
       onSuccess,
       ptyModesRef,
       refreshCanPaste,
-      sessionRelay,
       showToast
     ]
   )

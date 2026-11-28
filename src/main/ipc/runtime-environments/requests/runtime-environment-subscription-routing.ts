@@ -27,7 +27,6 @@ import {
   subscribeSupportRoutedRuntimeEnvironment
 } from './runtime-environment-support-routing'
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
-import { subscribeRelayDownstreamEnvironment } from '../runtime-environment-relay-subscribe-routing'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 // A browser pane on a host's page or dev server is use the host's idle probes cannot see. A
@@ -170,20 +169,6 @@ export async function subscribeRuntimeEnvironment(
             signal
           }
         )
-      }
-      // Why before support routing: a relay row's transport is its gateway's
-      // dedicated streaming socket — the gateway runs its own support routing
-      // against the upstream host, so this side never shares routes.
-      if (environment.gatewayEnvironmentId) {
-        return await subscribeRelayDownstreamEnvironment({
-          userDataPath,
-          environment,
-          method,
-          params: rawParams,
-          timeoutMs: effectiveTimeoutMs,
-          callbacks,
-          markUsedOnce
-        })
       }
       if (shouldRouteSubscriptionBySupport(method)) {
         return await subscribeSupportRoutedRuntimeEnvironment({

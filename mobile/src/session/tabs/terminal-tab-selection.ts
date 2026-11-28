@@ -82,16 +82,12 @@ export function applyLandedLaunchSelection(
   }
   if (launch.landed && scope.clientRef.current) {
     // Launches carry no navigation; persist the pick or this device stays on its old host tab.
-    void activateMobileSessionTab(
-      scope.clientRef.current,
-      {
-        worktree: `id:${result.worktree}`,
-        tabId: launch.landed.id,
-        notifyClients: false,
-        navigation: 'caller',
-        intent: 'user'
-      },
-      scope.sessionRelay
-    ).catch(() => {})
+    void activateMobileSessionTab(scope.clientRef.current, {
+      worktree: `id:${result.worktree}`,
+      tabId: launch.landed.id,
+      notifyClients: false,
+      navigation: 'caller',
+      intent: 'user'
+    }).catch(() => {})
   }
 }
