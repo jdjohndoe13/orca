@@ -1,9 +1,8 @@
 import {
-  isServerPopupSessionTab,
   shouldPreserveServerBrowserSessionTab,
   syncRuntimeBrowserTabsForWorktree
 } from '../../session-lifecycle/projection/server-popup-browser-tabs'
-import { toWireTabList, windowOwns } from '../person/person-workspace-target'
+import { toWireTabList } from '../person/person-workspace-target'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
 import { OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs } from './mobile-session-preservation'
 import type {
@@ -20,12 +19,21 @@ import {
   emitMobileSessionTabSnapshotsForWorktrees
 } from './mobile-session-structured-alias-merge'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
-import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
+import {
+  isHeadlessBuiltPublication,
+  isHeadlessMobileSessionPublication
+} from '../publication/mobile-session-snapshot-equality'
 import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type {
   ClientHostedBrowserRow,
   ClientHostedBrowserRowsEvent
 } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import {
+  getAcceptedRendererIdentityKeysForMobileSessionSnapshot,
+  getRendererOwnedBrowserPageIds,
+  isHeadlessOwnedMobileBrowserTab,
+  isRendererOwnedMobileBrowserTab
+} from './mobile-session-browser-ownership'
 
 export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab extends OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs {
   protected abstract getListedBrowserTabsByPageId(
@@ -130,11 +138,7 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
   }
 
   protected isHeadlessMobileSessionPublication(publicationEpoch: string): boolean {
-    return (
-      publicationEpoch.startsWith('headless:') ||
-      publicationEpoch.startsWith('headless-hydrated:') ||
-      publicationEpoch.includes(':headless-merge:')
-    )
+    return isHeadlessMobileSessionPublication(publicationEpoch)
   }
 
   // Headless-merge suffixes do not change the base publisher; renderer-based snapshots must retain renderer ownership.
@@ -145,55 +149,40 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
   protected getAcceptedRendererIdentityKeysForMobileSessionSnapshot(
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): ReadonlySet<string> | null {
-    const baseEpoch = snapshot.publicationEpoch.split(':headless-merge:')[0]
-    const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(snapshot.worktree)
-    return accepted?.publicationEpoch === baseEpoch ? accepted.rendererTabIdentityKeys : null
+    return getAcceptedRendererIdentityKeysForMobileSessionSnapshot({
+      snapshot,
+      acceptedByWorktree: this.acceptedRendererMobileSnapshotByWorktree
+    })
   }
 
   protected isHeadlessOwnedMobileBrowserTab(
     snapshot: RuntimeMobileSessionTabsSnapshot,
     tab: RuntimeMobileSessionBrowserTab
   ): boolean {
-    if (this.isHeadlessBuiltMobileSessionPublicationBase(snapshot.publicationEpoch)) {
-      return true
-    }
-    const rendererTabIdentityKeys =
+    return isHeadlessOwnedMobileBrowserTab(
+      tab,
+      this.isHeadlessBuiltMobileSessionPublicationBase(snapshot.publicationEpoch),
       this.getAcceptedRendererIdentityKeysForMobileSessionSnapshot(snapshot)
-    if (rendererTabIdentityKeys) {
-      return !getMobileSessionSnapshotTabIdentityKeys(tab).some((id) =>
-        rendererTabIdentityKeys.has(id)
-      )
-    }
-    return false
+    )
   }
 
   protected isRendererOwnedMobileBrowserTab(
     snapshot: RuntimeMobileSessionTabsSnapshot,
     tab: RuntimeMobileSessionBrowserTab
   ): boolean {
-    // A closed window's webviews are gone, so its rows need live pages like any other.
-    if (
-      tab.placement?.kind === 'client' ||
-      isServerPopupSessionTab(tab) ||
-      !windowOwns(snapshot.worktree) ||
-      !this.hasAuthoritativeWindow()
-    ) {
-      return false
-    }
-    return !this.isHeadlessOwnedMobileBrowserTab(snapshot, tab)
+    return isRendererOwnedMobileBrowserTab(
+      snapshot,
+      tab,
+      this.hasAuthoritativeWindow(),
+      this.isHeadlessOwnedMobileBrowserTab(snapshot, tab)
+    )
   }
 
   protected getRendererOwnedBrowserPageIds(worktreeId: string): Set<string> {
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
-    return new Set(
-      snapshot?.tabs.flatMap((tab) =>
-        tab.type === 'browser' &&
-        tab.browserPageId &&
-        this.isRendererOwnedMobileBrowserTab(snapshot, tab)
-          ? [tab.browserPageId]
-          : []
-      )
-    )
+    return getRendererOwnedBrowserPageIds({
+      snapshot: this.mobileSessionTabsByWorktree.get(worktreeId),
+      isRendererOwned: (snapshot, tab) => this.isRendererOwnedMobileBrowserTab(snapshot, tab)
+    })
   }
 
   // Headless publications re-stamp on page retirement; renderer publications keep their publisher epoch.

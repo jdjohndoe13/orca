@@ -1,9 +1,14 @@
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
-import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
+import {
+  startCatalogScanFlight,
+  type Flight,
+  type FlightOwner
+} from './repo-worktree-catalog-flight'
 import {
   onWorktreeCatalogHeadsPatched,
   patchMatchingCatalogEntries,
@@ -15,7 +20,6 @@ import {
 } from './repo-worktree-catalog-observation'
 export { onWorktreeCatalogHeadsPatched }
 import {
-  getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
   onLocalWorktreeScanGenerationForgotten,
   onWorktreeRouteInputsChanged
@@ -26,34 +30,18 @@ import {
 } from './repo-worktree-catalog-route'
 import {
   acceptable,
-  createDelayedFlight,
   isReusableFailure,
-  MAX_TRAILING_FLIGHT_COOLDOWN_MS,
-  publishCatalogObservation,
   recertify,
   releaseCatalogWitness,
-  runCatalogScanFlight,
-  trailingFlightCooldownMs,
   verify
 } from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
 
-type Flight = {
-  promise: Promise<WorktreeCatalogObservation | null>
-  cancelDelay?: () => void
-}
-
-type Entry = {
-  repoId: string
+type Entry = FlightOwner & {
   hostId: string
   repoPath: string
   runtimeKey: string
-  revision: number
   retired: boolean
-  nextFlightAt: number
-  success: WorktreeCatalogObservation | null
-  failure: WorktreeCatalogObservation | null
-  flight: Flight | null
 }
 
 const entries = new Map<string, Entry>()
@@ -137,81 +125,25 @@ function isCurrent(entry: Entry, observation: WorktreeCatalogObservation): boole
   )
 }
 
-function startFlight(
+const startFlight = (
   entry: Entry,
   repo: Repo,
   requirement: WorktreeCatalogRequirement,
   plan: WorktreeCatalogFlightPlan,
   pendingProbe: Promise<WorktreeAdminProbeResult> | null
-): Flight {
-  let flight!: Flight
-  const clearFlight = (): void => {
-    if (entry.flight === flight) {
-      entry.flight = null
+): Flight =>
+  startCatalogScanFlight({
+    entry,
+    requirement,
+    plan,
+    pendingProbe,
+    normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),
+    isLive,
+    isCurrent,
+    registerObservation: (observation) => {
+      entryByObservation.set(observation, entry)
     }
-  }
-  const launch = (
-    probeOverride: Promise<WorktreeAdminProbeResult> | null
-  ): Promise<WorktreeCatalogObservation | null> => {
-    if (!isLive(entry)) {
-      clearFlight()
-      return Promise.resolve(null)
-    }
-    // Capture before Git can yield so a concurrent mutation is never stamped as observed.
-    const startedAt = Date.now()
-    return runCatalogScanFlight({
-      requirement,
-      plan,
-      probe: probeOverride ?? requirement.verifier?.probe() ?? null,
-      witness: plan.captureWitness?.(),
-      startedAt,
-      generation: getLocalWorktreeScanGeneration(entry.repoId),
-      revision: entry.revision,
-      normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),
-      onCompleted: (observation) => {
-        const current = isCurrent(entry, observation)
-        entry.nextFlightAt = current
-          ? 0
-          : observation.completedAt + trailingFlightCooldownMs(startedAt, observation.completedAt)
-        entryByObservation.set(observation, entry)
-        clearFlight()
-        publishCatalogObservation(entry, observation, plan, isLive(entry), current)
-      }
-    }).catch((error) => {
-      clearFlight()
-      throw error
-    })
-  }
-
-  const delayMs = Math.min(
-    MAX_TRAILING_FLIGHT_COOLDOWN_MS,
-    Math.max(0, entry.nextFlightAt - Date.now())
-  )
-  if (delayMs === 0) {
-    flight = { promise: launch(pendingProbe) }
-  } else {
-    const delayed = createDelayedFlight(
-      delayMs,
-      () => {
-        flight.cancelDelay = undefined
-        return launch(null)
-      },
-      () => {
-        flight.cancelDelay = undefined
-        clearFlight()
-      }
-    )
-    flight = {
-      promise: delayed.promise.catch((error) => {
-        clearFlight()
-        throw error
-      }),
-      cancelDelay: delayed.cancelDelay
-    }
-  }
-  entry.flight = flight
-  return flight
-}
+  })
 
 /** The sole owner of a repo's raw worktree rows: readers state what they accept and share its one flight. */
 export async function readWorktreeCatalog(

@@ -28,6 +28,7 @@ import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/cl
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import type { DashboardAgentRow as AgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import { isFocusedAgentDescendantOfBranch } from './worktree-agent-focused-descendant'
 
 const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
 type Props = {
@@ -70,6 +71,7 @@ const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppSt
 
 function WorktreeCardAgentsGate({
   worktreeId,
+  rowKey,
   executionHostId,
   newCardStyle = false,
   roots,
@@ -262,20 +264,7 @@ const AgentBranch = React.memo(function AgentBranch({
   const focusedDescendant = useAgentPresentation(
     `children\0${paneKey}`,
     useCallback(
-      (p) => {
-        const seen = new Set<string>()
-        for (
-          let key = context.focusedPaneKey;
-          key && !seen.has(key);
-          key = p.row(key)?.lineage?.parentPaneKey ?? null
-        ) {
-          if (key === paneKey) {
-            return true
-          }
-          seen.add(key)
-        }
-        return false
-      },
+      (p) => isFocusedAgentDescendantOfBranch(p, context.focusedPaneKey, paneKey),
       [context.focusedPaneKey, paneKey]
     )
   )

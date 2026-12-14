@@ -16,13 +16,16 @@ import {
   mergeMobileSessionSnapshotTabs,
   mergeMobileSessionTabGroups
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
-import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { terminalIsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
 import {
   appendBrowserTabOrder,
   collectBrowserGroupAssignment
 } from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
+import {
+  getMobileTerminalLeafPtyIds,
+  listRendererRetiredTerminalTabs
+} from './mobile-session-retired-terminal-tabs'
 
 export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs extends OrcaRuntimeWithSyncMobileSessionTabs {
   resolveLocalStructuredSessionSnapshotWorktreeId(worktreeId: string): string {
@@ -119,50 +122,17 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     })
   }
 
-  // Why: omitted from the renderer's publication AND from persistence = durably closed; a create in flight is not.
   protected listRendererRetiredTerminalTabs(
     incoming: RuntimeMobileSessionTabsSnapshot,
     existing: RuntimeMobileSessionTabsSnapshot
   ): { tab: RuntimeMobileSessionTerminalTab; scope: 'tab' | 'leaf' }[] {
-    const session = this.getWorkspaceSessionForWorktree(existing.worktree)
-    const persistedTabs = session?.tabsByWorktree?.[existing.worktree]
-    if (!session || !persistedTabs) {
-      return []
-    }
-    const persistedTabsById = new Map(persistedTabs.map((tab) => [tab.id, tab]))
-    const incomingIds = new Set(
-      incoming.tabs.flatMap((tab) => getMobileSessionSnapshotTabIdentityKeys(tab))
-    )
-    const retired: { tab: RuntimeMobileSessionTerminalTab; scope: 'tab' | 'leaf' }[] = []
-    for (const tab of existing.tabs) {
-      if (
-        tab.type !== 'terminal' ||
-        this.pendingMobileTerminalCreatesByKey.has(`${existing.worktree}::${tab.parentTabId}`) ||
-        getMobileSessionSnapshotTabIdentityKeys(tab).some((id) => incomingIds.has(id))
-      ) {
-        continue
-      }
-      const persistedParent = persistedTabsById.get(tab.parentTabId)
-      if (!persistedParent) {
-        retired.push({ tab, scope: 'tab' })
-        continue
-      }
-      const layout = session.terminalLayoutsByTabId?.[tab.parentTabId]
-      const persistedIds = new Set(
-        [persistedParent.ptyId, ...Object.values(layout?.ptyIdsByLeafId ?? {})].filter(
-          (id): id is string => typeof id === 'string'
-        )
-      )
-      if (
-        layout &&
-        !layout.ptyIdsByLeafId?.[tab.leafId] &&
-        !terminalLayoutContainsLeaf(layout.root, tab.leafId) &&
-        !getMobileTerminalLeafPtyIds(tab).some((id) => persistedIds.has(id))
-      ) {
-        retired.push({ tab, scope: 'leaf' })
-      }
-    }
-    return retired
+    return listRendererRetiredTerminalTabs({
+      incoming,
+      existing,
+      session: this.getWorkspaceSessionForWorktree(existing.worktree),
+      hasPendingCreate: (parentTabId) =>
+        this.pendingMobileTerminalCreatesByKey.has(`${existing.worktree}::${parentTabId}`)
+    })
   }
 
   // Why vacuous-without-groups: pre-group sessions and single-host installs have
@@ -329,10 +299,4 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
       tabs
     })
   }
-}
-
-function getMobileTerminalLeafPtyIds(tab: RuntimeMobileSessionTerminalTab): string[] {
-  return [tab.ptyId, tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]].filter(
-    (id): id is string => typeof id === 'string'
-  )
 }
