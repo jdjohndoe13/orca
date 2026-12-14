@@ -207,6 +207,20 @@ function openView(r: Rig, teammate: { botId: string; accountId: string } = TEAMM
   return { K, selector, worktree: `id:${K}`, call, subscribe, remoteRuntimeSubscriptions }
 }
 
+/** An explicit chat launch asks this host whether the agent's chat runtime is installed before it
+ *  opens anything, and this machine may simply not have that binary. These tests are about whose
+ *  author a launch over a view stamps, so a host that would offer the install reads as having the
+ *  runtime; every other refusal stays exactly as the host gives it. */
+function withChatProgramOnHost(r: Rig): void {
+  const readSupport = r.runtime.getStructuredAgentSessionCreateSupport.bind(r.runtime)
+  vi.spyOn(r.runtime, 'getStructuredAgentSessionCreateSupport').mockImplementation(
+    async (...args) => {
+      const support = await readSupport(...args)
+      return support.reason === 'chat-program' ? { supported: true } : support
+    }
+  )
+}
+
 const Frame = z.looseObject({
   worktree: z.string(),
   tabs: z.array(
@@ -661,6 +675,7 @@ it('starts a new shared-agent chat over a view as the owner in the teammate’s 
 
 it('propagates the owner as chat author when launching a chat over a view', async () => {
   const r = await rig()
+  withChatProgramOnHost(r)
   await r.reveal('owner-desk', O)
   const ownerBefore = await r.hostChats()
   const mate = await r.subscribe('mate-desk')
