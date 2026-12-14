@@ -7,9 +7,10 @@ import {
   type AppEnvironment
 } from '../../../../src/shared/app-lifecycle/app-environment'
 import { setSecretStore } from '../../../../src/shared/secure-storage/secret-store'
+import { removeTreeSync } from '../../../../src/shared/file-write/windows-transient-lock-removal'
 
 // The harness owns its directory even when a suite replaces the fs module.
-const { mkdtempSync, rmSync } = process.getBuiltinModule('node:fs')
+const { mkdtempSync } = process.getBuiltinModule('node:fs')
 
 // Install benign host ports before tests; production correctly throws before entry installs them, while suites can override defaults afterward.
 
@@ -22,7 +23,7 @@ function userDataPath(): string {
 
 afterAll(() => {
   if (userData) {
-    rmSync(userData, { recursive: true, force: true })
+    removeTreeSync(userData)
   }
 })
 

@@ -64,6 +64,15 @@ export function mobileSnapshotValueEqual(a: unknown, b: unknown): boolean {
   return false
 }
 
+/** Any publication this runtime stamped headless, including a renderer base merged onto a headless one. */
+export function isHeadlessMobileSessionPublication(publicationEpoch: string): boolean {
+  return (
+    publicationEpoch.startsWith('headless:') ||
+    publicationEpoch.startsWith('headless-hydrated:') ||
+    publicationEpoch.includes(':headless-merge:')
+  )
+}
+
 export function isHeadlessBuiltPublication(publicationEpoch: string): boolean {
   const base = publicationEpoch.split(':headless-merge:')[0] ?? publicationEpoch
   return base.startsWith('headless:') || base.startsWith('headless-hydrated:')

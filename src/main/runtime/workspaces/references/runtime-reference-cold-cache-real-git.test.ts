@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { windowsDriveSeparatorKey } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
@@ -57,9 +59,12 @@ it('reports the real branch and workspace name from a cold worktree cache', asyn
     kind: 'git' as const
   }
   const url = 'https://github.com/acme/web/pull/44'
+  // The scan spells ids from `git worktree list` output, which on Windows uses forward slashes.
+  const mainId = windowsDriveSeparatorKey(composeWorktreeId(repo.id, main))
+  const linkedId = windowsDriveSeparatorKey(composeWorktreeId(repo.id, linked))
   const rows: Record<string, WorktreeMeta> = {
-    [`repo::${main}`]: meta('root'),
-    [`repo::${linked}`]: {
+    [mainId]: meta('root'),
+    [linkedId]: {
       ...meta('b2'),
       displayName: '',
       linkedItems: [{ provider: 'github', type: 'pr', number: 44, url }]

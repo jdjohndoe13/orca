@@ -19,6 +19,11 @@ type TabState = Pick<
   | 'browserTabsByWorktree'
   | 'openFiles'
   | 'expandedPaneByTabId'
+  // The row-key subscription (STA-4343) reads the catalog; production always carries it, so the
+  // mock does too. Without it the row-key helper's "no catalog" stand-in clones the whole state
+  // (spreading every field, `openFiles` included), which the read-count contract below counts
+  // against the projection — but the clone is the mock's fault, not the projection's.
+  | 'worktreesByRepo'
 >
 
 const { store } = await vi.hoisted(async () => {
@@ -30,7 +35,8 @@ const { store } = await vi.hoisted(async () => {
       tabsByWorktree: {},
       browserTabsByWorktree: {},
       openFiles: [],
-      expandedPaneByTabId: {}
+      expandedPaneByTabId: {},
+      worktreesByRepo: {}
     }))
   }
 })
@@ -142,7 +148,8 @@ it.each([
           tabsByWorktree: { [worktreeId]: terminal.bucket },
           browserTabsByWorktree: { [worktreeId]: browsers.bucket },
           openFiles: [],
-          expandedPaneByTabId: {}
+          expandedPaneByTabId: {},
+          worktreesByRepo: {}
         },
         true
       )

@@ -11,6 +11,7 @@ import { RuntimeClientError } from '../../../src/cli/runtime/connection/types'
 import { removeTree } from '../../../src/shared/file-write/windows-transient-lock-removal'
 import { hostWorktreeTarget } from '../../../src/shared/worktree/host-qualified-identity'
 import { composeWorktreeId } from '../../../src/shared/worktree/id'
+import { windowsDriveSeparatorKey } from '../../../src/shared/terminal/pty/lifecycle/pty-session-id-format'
 import { UNSTOPPED_PTY_REMOVAL_PREFIX } from '../../../src/shared/worktree/removal/removal'
 import {
   folderWorkspaceKey,
@@ -91,7 +92,8 @@ async function setupFixture() {
   const addWorktree = (name: string, parentDir = testState.dir) => {
     const path = join(parentDir, name)
     git('worktree', 'add', '-qb', name, path)
-    const id = composeWorktreeId(repo.id, path)
+    // Ids key off the git-registered spelling, which on Windows uses forward slashes.
+    const id = windowsDriveSeparatorKey(composeWorktreeId(repo.id, path))
     store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), { instanceId: name })
     const head = git('-C', path, 'rev-parse', 'HEAD')
     return { id, path, branch: `refs/heads/${name}`, head }

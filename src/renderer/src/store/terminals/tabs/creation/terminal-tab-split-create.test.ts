@@ -511,6 +511,13 @@ describe('split-with-new-terminal main-first', () => {
 
   it('falls back to local split creation under the same tab id on twin host_not_owned', async () => {
     await bootWorkspace()
+    // The twin registers while the window draws: the contest flips and the rows move off the bare
+    // id (STA-4343). The host stays unknown — that is what makes this a twin main answers
+    // `host_not_owned` for — so the session key is the canonical empty-prefix bucket, `|id`, and
+    // the write side reads the row there. The test store does not install the contest-rekey
+    // subscriber, so the flip is spelled out here.
+    const twinKey = `|${WT}`
+    const drawn = store.getState()
     store.setState({
       repos: [
         {
@@ -542,13 +549,19 @@ describe('split-with-new-terminal main-first', () => {
             runtimeOwnerEnvironmentId: 'env-1'
           })
         ]
-      }
+      },
+      groupsByWorktree: { [twinKey]: drawn.groupsByWorktree[WT] },
+      tabsByWorktree: { [twinKey]: drawn.tabsByWorktree[WT] },
+      unifiedTabsByWorktree: { [twinKey]: drawn.unifiedTabsByWorktree[WT] },
+      layoutByWorktree: { [twinKey]: drawn.layoutByWorktree[WT] },
+      activeGroupIdByWorktree: { [twinKey]: drawn.activeGroupIdByWorktree[WT] },
+      activeTabIdByWorktree: { [twinKey]: drawn.activeTabIdByWorktree[WT] }
     })
 
     const created = store.getState().createTab(WT, undefined, undefined, {
       split: { sourceGroupId: GROUP_1, splitDirection: 'right' }
     })
-    expect(store.getState().groupsByWorktree[WT]).toHaveLength(1)
+    expect(store.getState().groupsByWorktree[twinKey]).toHaveLength(1)
     expect(mocks.rpcs).toHaveLength(1)
     const rpc = mocks.rpcs[0]!
     if (rpc.method === 'terminal.create') {
@@ -558,8 +571,8 @@ describe('split-with-new-terminal main-first', () => {
     }
     await flush()
 
-    expect(store.getState().groupsByWorktree[WT]).toHaveLength(2)
-    expect(store.getState().tabsByWorktree[WT]?.map((t) => t.id)).toEqual([TAB_1, created.id])
+    expect(store.getState().groupsByWorktree[twinKey]).toHaveLength(2)
+    expect(store.getState().tabsByWorktree[twinKey]?.map((t) => t.id)).toEqual([TAB_1, created.id])
     expect(store.getState().activeTabId).toBe(created.id)
   })
 })

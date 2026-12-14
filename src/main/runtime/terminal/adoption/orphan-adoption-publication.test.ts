@@ -68,7 +68,16 @@ it('lists a saved pane whose live terminal no publisher shows once a client adop
     kill: () => true,
     getForegroundProcess: async () => null,
     listProcesses: async () => [
-      { id: PTY, incarnationId: INCARNATION, terminalHandle: HANDLE, cwd: folder, title: '' }
+      {
+        id: PTY,
+        incarnationId: INCARNATION,
+        terminalHandle: HANDLE,
+        cwd: folder,
+        title: '',
+        // The real provider reports wslDistro: null for native Windows terminals;
+        // omitting it makes the adoption plan's win32 branch refuse the claim.
+        wslDistro: null
+      }
     ]
   })
   runtime.registerPty(PTY, WORKSPACE, null, {

@@ -7,10 +7,10 @@ import { dispatchTerminalShortcutAction } from './terminal-keyboard-action-dispa
 
 const terminalSelectionCopyMocks = vi.hoisted(() => ({
   // Why: the dispatch chains .catch on the copy call.
-  copyTerminalSelection: vi.fn(() => Promise.resolve())
+  copyTerminalSelectionFromUserInput: vi.fn(() => Promise.resolve())
 }))
 vi.mock('../../clipboard/terminal-selection-copy', () => ({
-  copyTerminalSelection: terminalSelectionCopyMocks.copyTerminalSelection
+  copyTerminalSelectionFromUserInput: terminalSelectionCopyMocks.copyTerminalSelectionFromUserInput
 }))
 
 type CopyPaneOverrides = {
@@ -111,7 +111,7 @@ describe('terminal copy shortcut dispatch', () => {
 
     expect(event.defaultPrevented).toBe(true)
     expect(sendInput).toHaveBeenCalledWith('\x03', 'driving')
-    expect(terminalSelectionCopyMocks.copyTerminalSelection).not.toHaveBeenCalled()
+    expect(terminalSelectionCopyMocks.copyTerminalSelectionFromUserInput).not.toHaveBeenCalled()
   })
 
   it('delivers the kitty CSI-u ctrl+C encoding when the pane negotiated kitty', () => {
@@ -159,6 +159,6 @@ describe('terminal copy shortcut dispatch', () => {
 
     expect(event.defaultPrevented).toBe(true)
     expect(sendInput).not.toHaveBeenCalled()
-    expect(terminalSelectionCopyMocks.copyTerminalSelection).toHaveBeenCalledTimes(1)
+    expect(terminalSelectionCopyMocks.copyTerminalSelectionFromUserInput).toHaveBeenCalledTimes(1)
   })
 })

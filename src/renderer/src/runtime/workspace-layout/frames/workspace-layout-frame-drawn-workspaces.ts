@@ -18,6 +18,7 @@ import {
 } from '../../../../../shared/window-ownership/window-claims'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { pairedServerMirrors } from './paired-server-workspace'
+import { resolveWorkspaceSessionRowKey } from '../../../store/workspace-session-key'
 
 type HeldWorkspacesStore = {
   getState: () => AppState
@@ -67,12 +68,21 @@ export function diffWindowOwnershipArrivals(
 /** Which workspaces frames draw: ones the window holds (or just received via ownership, or active in a tab window) that no paired server mirrors. */
 export function framesDrawWorkspace(state: AppState): (key: string) => boolean {
   const mirrored = pairedServerMirrors(state)
-  return (key) =>
-    (key in state.groupsByWorktree ||
-      key in state.unifiedTabsByWorktree ||
-      ownershipArrivedKeys.has(key) ||
-      (state.activeWorktreeId === key && isTabWindow())) &&
-    !mirrored(key)
+  // The frames arrive under main's bare id while the window's rows live under the session key —
+  // `host|id` for a contested workspace id (one repo on several execution hosts, STA-4343). The
+  // write side already routes the rows there, so the draw test must resolve the frame's key to the
+  // row it names in the store; asking for the bare id would never draw a contested workspace and
+  // its editor tab would be lost with the frame.
+  return (key) => {
+    const rowKey = resolveWorkspaceSessionRowKey(state, key)
+    return (
+      (rowKey in state.groupsByWorktree ||
+        rowKey in state.unifiedTabsByWorktree ||
+        ownershipArrivedKeys.has(key) ||
+        (state.activeWorktreeId === key && isTabWindow())) &&
+      !mirrored(key)
+    )
+  }
 }
 
 /** Notify first visits to main-only workspaces and ownership returns; no later frame is guaranteed to trigger drawing. */

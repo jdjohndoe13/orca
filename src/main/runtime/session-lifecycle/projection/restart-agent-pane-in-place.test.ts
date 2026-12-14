@@ -70,6 +70,14 @@ function savedLayout(savedPtyId: string, savedTabs: TerminalTab[]): WorkspaceSes
   }
 }
 
+/** Every transcript below was recorded on Linux, so the resume must be resolved on a Linux agent
+ *  host: the guard that refuses a cross-OS resume (`agentSessionRecordedOnAnotherOs`) reads the
+ *  host's own platform, which would otherwise make these cases the Windows ones. `afterEach`
+ *  restores it. */
+function agentHostIsLinux(): void {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+}
+
 /** The agent's terminal starts bound to its pane, then the saved layout changes under it. */
 function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
   folder = mkdtempSync(join(tmpdir(), 'orca-restart-in-place-'))
@@ -200,6 +208,7 @@ it('refuses before stopping when Windows Codex account-restart preparation refus
 })
 
 it('reports stop_failed when stopAndWait fails inside Codex account-restart prep, and create_failed on post-stop throw', async () => {
+  agentHostIsLinux()
   const { runtime: rt1 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   rt1.setPtyController({
     write: () => true,
@@ -234,6 +243,7 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
 })
 
 it('releases pane-create claim when stopAndWait throws without Codex account prep', async () => {
+  agentHostIsLinux()
   const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   const released = vi.fn()
   runtime.setPtyController({
@@ -255,6 +265,7 @@ it('releases pane-create claim when stopAndWait throws without Codex account pre
 })
 
 it('passes the old pane buffer as historySeed and stops without keepHistory', async () => {
+  agentHostIsLinux()
   const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   const stopAndWait = vi.fn(async () => true)
   const spawnCalls: unknown[] = []
@@ -312,6 +323,7 @@ it('passes the old pane buffer as historySeed and stops without keepHistory', as
 })
 
 it('refuses busy after 5 s when the buffer snapshot stalls without stopping or claiming create', async () => {
+  agentHostIsLinux()
   vi.useFakeTimers()
   try {
     const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
