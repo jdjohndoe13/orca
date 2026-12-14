@@ -180,9 +180,9 @@ export default function TabGroupPanel({
   const closeGroup = useCallback(() => {
     const whenEmptied = captureWorkspaceEmptiedReaction(worktreeId)
     const state = useAppStore.getState()
-    const items = [...(state.unifiedTabsByWorktree[resolveWorkspaceRowKey(state, worktreeId)] ?? [])].filter(
-      (item) => item.groupId === groupId
-    )
+    const items = [
+      ...(state.unifiedTabsByWorktree[resolveWorkspaceRowKey(state, worktreeId)] ?? [])
+    ].filter((item) => item.groupId === groupId)
     for (const item of items) {
       dispatchWorkspaceTabCommand({
         type: 'close',

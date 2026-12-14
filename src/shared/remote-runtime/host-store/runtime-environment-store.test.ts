@@ -64,7 +64,9 @@ describe('runtime environment store', () => {
     )
     // The rejected save above left no copy; only the save that replaced the file did.
     expect(backups).toHaveLength(1)
-    expect(readFileSync(join(userDataPath, backups[0]))).toEqual(Buffer.alloc(640))
+    const backupBytes = readFileSync(join(userDataPath, backups[0]))
+    expect(backupBytes.length).toBe(640)
+    expect(backupBytes.equals(Buffer.alloc(640))).toBe(true)
   })
 
   it.each([

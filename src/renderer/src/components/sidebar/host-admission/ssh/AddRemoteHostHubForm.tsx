@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useAddRemoteHostHubFormState } from './use-add-remote-host-hub-form-state'
 import { saveHubLinkFromForm } from './add-remote-host-hub-actions'
@@ -26,8 +26,8 @@ export function AddRemoteHostHubForm({
     hubUrl,
     accessKey
   })
-  const setRuntimeEnvironments = useAppStore((s) => s.setRuntimeEnvironments)
-  const readRuntimeHostStatusSnapshots = useAppStore((s) => s.readRuntimeHostStatusSnapshots)
+  const setRuntimeEnvironments = appStoreActions.setRuntimeEnvironments
+  const readRuntimeHostStatusSnapshots = appStoreActions.readRuntimeHostStatusSnapshots
 
   const save = async () => {
     onAddingChange(true)

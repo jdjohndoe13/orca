@@ -109,7 +109,10 @@ export async function saveRemoteServerFromForm({
             'This server is already paired as {{value0}}; updated its connection.',
             { value0: result.environment.name }
           )
-        : translate('auto.components.sidebar.AddRemoteHostDialog.serverSaved', 'Remote server added.')
+        : translate(
+            'auto.components.sidebar.AddRemoteHostDialog.serverSaved',
+            'Remote server added.'
+          )
     )
     return 'saved'
   } catch (error) {

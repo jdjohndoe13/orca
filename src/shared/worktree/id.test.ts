@@ -16,18 +16,25 @@ const INSTANCE_B = `${BASE_ID}::workspace:9e8d7c6b-5a49-4382-9170-6f5e4d3c2b1a`
 
 describe('getRepoMainWorktreeId', () => {
   it('round-trips through the id parsers on posix paths', () => {
-    for (const repo of [{ id: 'repo-123', path: '/abs/path' }]) {
+    for (const repo of [
+      { id: 'repo-123', path: '/abs/path', kind: undefined, folderUpgradeGitRootPath: undefined }
+    ]) {
       const worktreeId = getRepoMainWorktreeId(repo)
       expect(worktreeId).toBe(`${repo.id}${WORKTREE_ID_SEPARATOR}${repo.path}`)
       expect(splitWorktreeId(worktreeId)).toEqual({ repoId: repo.id, worktreePath: repo.path })
     }
   })
 
-  it('keeps the repo path byte-faithful — the host compares this id byte-exactly', () => {
-    const repo = { id: 'repo-123', path: 'C:\\Users\\me\\repo' }
+  it('folds a Windows drive path to the canonical spelling the host compares', () => {
+    const repo = {
+      id: 'repo-123',
+      path: 'C:\\Users\\me\\repo',
+      kind: undefined,
+      folderUpgradeGitRootPath: undefined
+    }
     const worktreeId = getRepoMainWorktreeId(repo)
-    expect(worktreeId).toBe(`${repo.id}${WORKTREE_ID_SEPARATOR}C:\\Users\\me\\repo`)
-    expect(splitWorktreeId(worktreeId)?.worktreePath).toBe('C:\\Users\\me\\repo')
+    expect(worktreeId).toBe(`${repo.id}${WORKTREE_ID_SEPARATOR}C:/Users/me/repo`)
+    expect(splitWorktreeId(worktreeId)?.worktreePath).toBe('C:/Users/me/repo')
   })
 })
 

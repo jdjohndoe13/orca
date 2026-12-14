@@ -16,6 +16,7 @@ import {
   useLineageRowProjection
 } from '../listing/lineage-row-projection'
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
+import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import { WORKTREE_ROW_DRAG_INITIAL_STATE } from '../drag/row-state'
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
 import { renderFolderWorkspaceVirtualRow, type FolderWorkspaceRowContext } from './folder-row'
@@ -121,6 +122,8 @@ function itemContext(
 ): WorktreeItemRowContext {
   return {
     settings: null,
+    defaultHostId: 'local',
+    ownershipIndex: EMPTY_WINDOW_OWNERSHIP_LOOKUP,
     groupBy: 'none',
     groupKeyByRowKey: new Map(),
     groupIndexByRowKey: new Map(),
@@ -218,6 +221,7 @@ function folderContext(
     groupBy: 'none',
     newCardStyle: false,
     settings: null,
+    ownershipIndex: EMPTY_WINDOW_OWNERSHIP_LOOKUP,
     activeWorktreeId: null,
     activeWorkspaceExecutionHostId: null,
     contestedWorktreeIds: new Set(),

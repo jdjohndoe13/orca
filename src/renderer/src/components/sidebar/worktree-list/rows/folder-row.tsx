@@ -184,9 +184,7 @@ export function renderFolderWorkspaceOption(args: {
           isActive={isActiveWorktree}
           isMultiSelected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
           // A child-active folder looks active without the active card's side effects.
-          isActiveSurface={
-            !isWindowMarker && (lineage?.childIsActive === true || isActiveWorktree)
-          }
+          isActiveSurface={!isWindowMarker && (lineage?.childIsActive === true || isActiveWorktree)}
           isCurrentWorktree={isCurrentWorktree}
           windowMarkerLabel={windowMarkerLabel}
           windowMarkerOwnerKey={windowMarkerOwnerKey}

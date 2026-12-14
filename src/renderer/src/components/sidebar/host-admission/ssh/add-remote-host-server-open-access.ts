@@ -79,7 +79,6 @@ export function deriveServerOpenAccess({
     !serverAddressError &&
     (openAccessMode
       ? openAccessEndpoint?.ok === true
-      : parsedServerLink.ok &&
-        (effectiveEndpoint?.endpointKind !== 'loopback' || allowLoopback))
+      : parsedServerLink.ok && (effectiveEndpoint?.endpointKind !== 'loopback' || allowLoopback))
   return { openAccessMode, serverAddressError, effectiveEndpoint, canSubmit }
 }

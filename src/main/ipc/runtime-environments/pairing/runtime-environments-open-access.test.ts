@@ -104,10 +104,11 @@ describe('open-access connect-by-IP verification', () => {
       updateSettings: vi.fn(),
       removeWorkspaceSessionHost: vi.fn(),
       setRemoteLayoutSnapshot: vi.fn(),
-      setHostRepoCatalogSnapshot: vi.fn()
+      setHostRepoCatalogSnapshot: vi.fn(),
+      getPairedPortForwards: () => ({})
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The registrar only reads the fixture's settings and workspace-session methods.
-    await registerRuntimeEnvironmentHandlers(store as never)
+    await registerRuntimeEnvironmentHandlers(store as never, () => null)
   })
 
   afterEach(() => {

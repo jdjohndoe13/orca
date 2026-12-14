@@ -218,7 +218,6 @@ export function renderWorktreeVirtualRow(
     ({ start, end }) => frame.root >= start && frame.root <= end
   )
 
-
   return (
     <div
       key={vItem.key}

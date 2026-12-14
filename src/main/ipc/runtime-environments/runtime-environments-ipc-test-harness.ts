@@ -39,7 +39,9 @@ export function withRuntimeStatusOwners<T extends Record<string, Mock>>(transpor
           )
           transport.reconnectRemoteRuntimeSharedControlConnection?.(environment.id)
         },
-        pause: () => transport.pauseRemoteRuntimeSharedControlRetry?.(environment.id)
+        pause: () => transport.pauseRemoteRuntimeSharedControlRetry?.(environment.id),
+        // The harness never asserts on recorded capabilities; the owner only needs the seam.
+        noteHostCapabilities: () => {}
       })
       owners.set(environment.id, owner)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
@@ -63,6 +65,7 @@ export function withRuntimeStatusOwners<T extends Record<string, Mock>>(transpor
     getRuntimeEnvironmentStatusSnapshot: (environmentId: string) =>
       owners.get(environmentId)?.read() ?? null,
     getRuntimeEnvironmentStatusSnapshots: () => [...owners.values()].map((owner) => owner.read()),
+    listRuntimeEnvironmentStatusOwnerIds: () => [...owners.keys()],
     resetRuntimeEnvironmentStatusOwners: () => {
       owners.forEach((owner) => owner.dispose())
       owners.clear()

@@ -164,14 +164,19 @@ describe('worktree.ps on a degraded repo scan', () => {
     listWorktreesStrictMock.mockResolvedValue([])
   })
 
-  // withTimeout also falls back on rejection; absorb real scan failures before they can restore stale rows.
-  it('treats a rejected scan as a real answer instead of restoring persisted worktrees', async () => {
+  // Upstream's contract (623e7dbd9fa): a transient scan failure must not wipe known rows —
+  // the fallback restores stored rows as non-authoritative (ok:false) instead of an empty answer.
+  it('restores stored rows as non-authoritative when a scan is rejected', async () => {
     listWorktreesStrictMock.mockRejectedValue(new Error('git unavailable'))
     const runtime = new OrcaRuntimeService(partialRuntimeStore(makeStore()))
 
     const result = await runtime.getWorktreePs(10_000)
 
-    expect(result.worktrees.map((worktree) => worktree.worktreeId)).not.toContain(WORKTREE_ID)
+    // The restored rows are kept, but never as current truth: the reply is non-authoritative.
+    const restored = result.worktrees.find((worktree) => worktree.worktreeId === WORKTREE_ID)
+    expect(restored).toBeDefined()
+    // Why: no git answered, so a restored row must not claim a branch it cannot have verified.
+    expect(restored?.branch).toBe('')
   })
 
   // Why: a `runtime:<env>` repo's files live on the paired host, so a local `git worktree list`

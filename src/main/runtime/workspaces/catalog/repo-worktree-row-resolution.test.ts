@@ -360,11 +360,7 @@ describe('host-qualified scoped worktree resolution', () => {
       connectionId: 'builder',
       executionHostId: 'ssh:builder'
     })
-    const deps = createDeps([
-      local,
-      remote,
-      repoRow('unrelated', '/unrelated/repo')
-    ])
+    const deps = createDeps([local, remote, repoRow('unrelated', '/unrelated/repo')])
     const worktreeId = 'folders::/shared/folder'
     deps.listFolderWorkspaces.mockImplementation((owner) =>
       owner === remote

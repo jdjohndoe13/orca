@@ -16,6 +16,8 @@
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts
 1 src/renderer/src/components/sidebar/workspace-card/activity/worktree-agent-orchestration-index.ts
 1 src/renderer/src/components/sidebar/workspace-card/activity/worktree-agent-row-selectors.ts
+2 src/renderer/src/components/sidebar/worktree-agent-tab-index.ts
+1 src/renderer/src/components/sidebar/worktree-list/listing/visible-worktree-activity-inputs.ts
 2 src/renderer/src/components/status-bar/accounts/codex-restart-status-summary.ts
 5 src/renderer/src/components/status-bar/resources/pty/resource-pty-view-model.ts
 1 src/renderer/src/components/status-bar/resources/session-actions/resource-session-navigation.ts
