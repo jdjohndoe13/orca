@@ -131,6 +131,58 @@ describe('teammate view host status, chat materialization, and device-scoped cha
     setLocalRuntimeCapabilitiesForTests(null)
   })
 
+  // Declared first on purpose: this is the only test here that asserts nothing at all was sent.
+  // Viewing a teammate workspace (every test below) activates the view through a chain that is not
+  // awaited, and that chain re-reads `session.tabs.list` for the view on a ladder of real timers
+  // outliving the test that started it. Under load one of those reads otherwise lands in this
+  // test's window and is recorded by the api it installed, so the outage must be the first thing
+  // this file ever asks a host about.
+  it('waits for contact without a timer when a chat mounts during a known outage', async () => {
+    const api = setupApi((method) =>
+      method === 'settings.get' ? { settings: { nativeChatPermissionMode: 'ask' } } : undefined
+    )
+    const environmentId = 'paired-host'
+    const outage = {
+      environmentId,
+      pairingRevision: 1,
+      sequence: 1,
+      checkedAt: 1,
+      status: null,
+      verification: 'unavailable',
+      transport: 'disconnected'
+    } as const
+    ownerOnHome()
+    useAppStore.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: environmentId })])
+    useAppStore.getState().applyRuntimeHostStatusSnapshot(outage)
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const pane = renderHook(() =>
+        useStructuredChatHostPermissionVerdict({ kind: 'environment', environmentId }, 'claude')
+      )
+      await act(async () => {})
+      expect(pane.result.current.kind).toBe('checking')
+      expect(api.sent).toHaveLength(0)
+      expect(vi.getTimerCount()).toBe(0)
+
+      await act(async () => {
+        useAppStore.getState().applyRuntimeHostStatusSnapshot({
+          ...outage,
+          sequence: 2,
+          checkedAt: 2,
+          status: VIEW_STATUS,
+          verification: 'verified',
+          transport: 'ready'
+        })
+      })
+      expect(pane.result.current.kind).toBe('allowed')
+      expect(api.sent.filter(({ method }) => method === 'settings.get')).toHaveLength(1)
+      pane.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reads view capabilities and deviceScope when staging a browser tab so the page id matches the host', async () => {
     setupApi()
     ownerOnHome()
@@ -281,52 +333,6 @@ describe('teammate view host status, chat materialization, and device-scoped cha
         'claude'
       )
     ).resolves.toEqual({ kind })
-  })
-
-  it('waits for contact without a timer when a chat mounts during a known outage', async () => {
-    const api = setupApi((method) =>
-      method === 'settings.get' ? { settings: { nativeChatPermissionMode: 'ask' } } : undefined
-    )
-    const environmentId = 'paired-host'
-    const outage = {
-      environmentId,
-      pairingRevision: 1,
-      sequence: 1,
-      checkedAt: 1,
-      status: null,
-      verification: 'unavailable',
-      transport: 'disconnected'
-    } as const
-    ownerOnHome()
-    useAppStore.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: environmentId })])
-    useAppStore.getState().applyRuntimeHostStatusSnapshot(outage)
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const pane = renderHook(() =>
-        useStructuredChatHostPermissionVerdict({ kind: 'environment', environmentId }, 'claude')
-      )
-      await act(async () => {})
-      expect(pane.result.current.kind).toBe('checking')
-      expect(api.sent).toHaveLength(0)
-      expect(vi.getTimerCount()).toBe(0)
-
-      await act(async () => {
-        useAppStore.getState().applyRuntimeHostStatusSnapshot({
-          ...outage,
-          sequence: 2,
-          checkedAt: 2,
-          status: VIEW_STATUS,
-          verification: 'verified',
-          transport: 'ready'
-        })
-      })
-      expect(pane.result.current.kind).toBe('allowed')
-      expect(api.sent.filter(({ method }) => method === 'settings.get')).toHaveLength(1)
-      pane.unmount()
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('displays the host machine name and folder kind in the composer footer instead of the raw view id', async () => {
