@@ -1,15 +1,28 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { closeOrchestrationReader } from '../../orchestration/db/reader-worker/orchestration-reader-client'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 import { readRuntimeMetadata } from './runtime-metadata'
 import { sendRequest } from './runtime-rpc-test-harness'
+
+/** The runtime opens the orchestration DB (WAL) under the harness's userData dir, where an open
+ *  handle locks the directory on Windows; close it as the process's exit would so the harness's
+ *  afterAll can remove the tree. */
+function closeRuntimeOrchestrationDb(runtime: unknown): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test closes the protected DB handle the runtime itself opened.
+  const holder = runtime as { _orchestrationDb: OrchestrationDb | null }
+  holder._orchestrationDb?.close()
+  holder._orchestrationDb = null
+}
 
 function assertAvailableOffer(value: unknown): {
   available: true
@@ -40,10 +53,23 @@ function assertAvailableOffer(value: unknown): {
 }
 
 describe('desktop pairing notifications', () => {
+  /** The last close can leave the file briefly held (a scanner or the WAL's shared-memory unmap),
+   *  and the harness's own bounded removal then fails with EBUSY. This file's afterAll runs before
+   *  the harness's, so remove the tree here, waiting out the lock; the condition is rmSync
+   *  succeeding, so vi.waitFor is the waiter, not a wall-clock sleep. */
+  afterAll(async () => {
+    const dir = getAppEnvironment().getPath('userData')
+    await vi.waitFor(() => rmSync(dir, { recursive: true, force: true }), {
+      timeout: 10_000,
+      interval: 250
+    })
+  })
+
   it('emits cli-offer-created for owner RPC offers and device-paired once on first sighting', async () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-desktop-pairing-notice-'))
+    const runtime = new OrcaRuntimeService()
     const server = new OrcaRuntimeRpcServer({
-      runtime: new OrcaRuntimeService(),
+      runtime,
       userDataPath,
       enableWebSocket: true,
       wsPort: 0
@@ -139,6 +165,8 @@ describe('desktop pairing notifications', () => {
         connection.close()
       }
       await server.stop()
+      closeRuntimeOrchestrationDb(runtime)
+      await closeOrchestrationReader()
       rmSync(userDataPath, { recursive: true, force: true })
     }
   })
