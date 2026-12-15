@@ -64,14 +64,17 @@ afterEach(async () => {
   await stopStructuredAgentSessionRuntime()
   await closeTestStores()
   await closeTestJournalHostDatabases()
-  // A connection left open writes its WAL while `root` is removed (ENOTEMPTY on CI); a late writer is retried below.
+  // A connection left open writes its WAL while `root` is removed (ENOTEMPTY on CI); a late writer is waited out below.
   for (const runtime of runtimes) {
     runtime.closeOrchestrationDb()
   }
   runtimes.clear()
   closeBotsDbStores()
   vi.restoreAllMocks()
-  await rm(root, { recursive: true, force: true, maxRetries: 5 })
+  // Windows keeps a tree undeletable while a handle on it drains — the just-closed DBs and the AV/indexer scanning
+  // what they released. `rm`'s maxRetries: 5 (~500 ms, per entry) is too small a budget under the unit phase's I/O
+  // pressure, so the rm fails with EBUSY; the condition is rm succeeding, so vi.waitFor is the waiter, not a sleep.
+  await vi.waitFor(() => rm(root, { recursive: true, force: true }), { timeout: 10_000 })
 })
 
 export class AuthorityRuntime extends OrcaRuntimeService {
