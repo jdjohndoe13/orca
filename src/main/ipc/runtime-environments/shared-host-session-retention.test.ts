@@ -12,7 +12,11 @@ vi.mock('electron', async (importOriginal) => ({
     removeHandler: () => {},
     on: () => {},
     removeAllListeners: () => {}
-  }
+  },
+  // The catalog publisher dereferences BrowserWindow on a preference-watch callback that can
+  // land after the test completed; with no windows the broadcast is a no-op instead of a
+  // "No BrowserWindow export" unhandled rejection.
+  BrowserWindow: { getAllWindows: () => [] }
 }))
 
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
