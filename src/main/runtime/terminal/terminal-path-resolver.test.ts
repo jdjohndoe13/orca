@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { gitListingDrivePathSpelling } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import type { ResolvedRuntimeFileTarget, ResolvedRuntimeFileWorktree } from '../files/file-target'
@@ -208,6 +209,14 @@ describe('RuntimeTerminalPathResolver taskFolderRoot fallback', () => {
     rmSync(rootDir, { recursive: true, force: true })
   })
 
+  // The resolver answers a native-chat relative with the forward-slash spelling of a Windows drive
+  // path — the same one Git lists it by (see gitListingDrivePathSpelling / #57602) — because
+  // resolveRuntimePath folds separators, while `join` gives the native `C:\…` spelling on Windows.
+  // Expect the location, spelled the way the resolver spells it; the fold is a no-op on POSIX.
+  function expectedPath(...segments: string[]): string {
+    return gitListingDrivePathSpelling(join(...segments))
+  }
+
   function createResolver(taskFolderRoot?: string) {
     const git = {
       path: repoDir,
@@ -292,7 +301,7 @@ describe('RuntimeTerminalPathResolver taskFolderRoot fallback', () => {
       { tabId: 'tab-1', sessionId: 'sess-1' }
     )
     expect(result.exists).toBe(true)
-    expect(result.absolutePath).toBe(join(taskRoot, 'mobile-chat-review', 'grouping.html'))
+    expect(result.absolutePath).toBe(expectedPath(taskRoot, 'mobile-chat-review', 'grouping.html'))
     expect(result.openTarget?.kind).toBe('absolute-file')
   })
 
@@ -309,7 +318,7 @@ describe('RuntimeTerminalPathResolver taskFolderRoot fallback', () => {
     )
     expect(result.exists).toBe(true)
     expect(result.relativePath).toBe('src/index.ts')
-    expect(result.absolutePath).toBe(join(repoDir, 'src', 'index.ts'))
+    expect(result.absolutePath).toBe(expectedPath(repoDir, 'src', 'index.ts'))
     expect(result.openTarget?.kind).toBe('worktree-file')
   })
 
@@ -320,7 +329,7 @@ describe('RuntimeTerminalPathResolver taskFolderRoot fallback', () => {
       './mobile-chat-review/grouping.html'
     )
     expect(result.exists).toBe(false)
-    expect(result.absolutePath).toBe(join(repoDir, 'mobile-chat-review', 'grouping.html'))
+    expect(result.absolutePath).toBe(expectedPath(repoDir, 'mobile-chat-review', 'grouping.html'))
     expect(resolveAbsoluteFileGrant).not.toHaveBeenCalled()
   })
 
