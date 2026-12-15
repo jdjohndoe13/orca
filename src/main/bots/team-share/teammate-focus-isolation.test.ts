@@ -12,6 +12,7 @@ import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installa
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
 import { root } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { withChatProgramOnHost } from './teammate-chat-program.test-support'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
@@ -128,6 +129,7 @@ for (const [act, run] of Object.entries(ACTS)) {
   it(`moves no one else’s tab or window when a teammate opens ${act} in a worker workspace`, async () => {
     servePagesHeadless()
     const r = await rig({ home: 'other' })
+    withChatProgramOnHost(r)
     startTerminalsOnTheHost(r)
     hostPagesOnTheCallersComputer(r)
     await mkdir(join(root, 'notes'), { recursive: true })

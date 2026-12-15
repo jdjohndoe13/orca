@@ -31,6 +31,7 @@ import {
   TEAMMATE,
   type Tabs
 } from './teammate-tabs.test-support'
+import { withChatProgramOnHost } from './teammate-chat-program.test-support'
 import { startTerminalsOnTheHost } from './teammate-terminals.test-support'
 
 // A Windows host's probes, so its shell answer does not depend on the machine running the test.
@@ -63,6 +64,7 @@ const Listed = z.object({
 /** `before`: what to open while the host has no window yet (a device's streams). */
 async function teammateHome<T = undefined>(before?: (r: Rig) => Promise<T>) {
   const r = await rig()
+  withChatProgramOnHost(r)
   startTerminalsOnTheHost(r)
   const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
   const openTerminal = async (deviceId: string) =>
