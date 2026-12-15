@@ -185,6 +185,25 @@ it('leaves normal paired-server connect, getStatus, call and subscribe byte-iden
 
     // Baseline with no view host installed.
     setTeammateViewHost(null)
+    // The host-machine model is a one-time async probe (a PowerShell CIM query on Windows) that
+    // `status.get` omits until it resolves within its 750ms budget — see readHostMachineWithin in
+    // runtime-host-machine.ts. The first paired read races it and the second (with the view host)
+    // sees it resolved, so the byte-identical compare below would flip on whether the probe beat
+    // the baseline. Poll the same status read until the probe answers, so both captures observe the
+    // settled shape.
+    await vi.waitFor(
+      async () => {
+        const settled = Response.parse(
+          await handlers.get('runtimeEnvironments:getStatus')!(hostWindow().event, {
+            selector: environmentId,
+            force: true
+          })
+        )
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: result is z.unknown(); the probe settles into a hostMachine field, so only that key is probed here.
+        expect((settled.result as { hostMachine?: unknown }).hostMachine).toBeDefined()
+      },
+      { timeout: 10_000 }
+    )
     const baseline = await exercisePaired()
     expect(baseline.connected).toMatchObject({
       ok: true,
