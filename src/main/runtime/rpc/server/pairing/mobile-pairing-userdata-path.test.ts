@@ -44,8 +44,15 @@ describe('mobile pairing userData path stability', () => {
     vi.resetModules()
   })
 
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true })
+  /** The rollback branch removes the copied files and their folder moments before this runs, and
+   *  Windows keeps a directory undeletable until every child's delete-pending has drained, so the
+   *  tree can still be held here. The condition is rmSync succeeding, so vi.waitFor is the waiter,
+   *  not a wall-clock sleep. */
+  afterEach(async () => {
+    await vi.waitFor(() => rmSync(root, { recursive: true, force: true }), {
+      timeout: 10_000,
+      interval: 250
+    })
     vi.resetModules()
   })
 
