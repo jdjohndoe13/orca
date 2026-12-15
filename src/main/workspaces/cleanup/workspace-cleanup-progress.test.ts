@@ -7,6 +7,8 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorkspaceCleanupRun } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { Worktree } from '../../../shared/worktree/types'
+import { composeWorktreeId } from '../../../shared/worktree/id'
+import { gitListingDrivePathSpelling } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { createWorkspaceCleanupRepoRefs } from '../../ipc/workspace-cleanup/workspace-cleanup-merge-evidence'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
@@ -78,10 +80,14 @@ function createMergedWorktree(): { repo: Repo; worktree: Worktree } {
     badgeColor: '',
     addedAt: 0
   }
+  // The scan spells ids and paths from `git worktree list` output, which on Windows uses
+  // forward slashes (`C:/…`, #57602); the mocked listing must carry that same spelling so the
+  // scan's target filter and evidence lookup find the checkout. A no-op on POSIX.
+  const listedPath = gitListingDrivePathSpelling(worktreePath)
   const worktree: Worktree = {
-    id: `${repo.id}::${worktreePath}`,
+    id: composeWorktreeId(repo.id, listedPath),
     repoId: repo.id,
-    path: worktreePath,
+    path: listedPath,
     head,
     branch: 'refs/heads/feature',
     baseRef: 'origin/main',
@@ -116,8 +122,8 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
     worktree,
     {
       ...worktree,
-      id: `${repo.id}::${oldMatch}`,
-      path: oldMatch,
+      id: composeWorktreeId(repo.id, gitListingDrivePathSpelling(oldMatch)),
+      path: gitListingDrivePathSpelling(oldMatch),
       branch: 'refs/heads/previous-rule'
     }
   ]
