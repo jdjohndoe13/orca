@@ -10,6 +10,7 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
@@ -25,6 +26,8 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { gitListingDrivePathSpelling } from '../../git/worktrees/catalog/worktree-path-comparison'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import {
   buildHeldFileWorktreeIds,
   collectWorktreePrItemRefs,
@@ -49,6 +52,10 @@ const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
 const tempDirs: string[] = []
 const openDbs: { dispose?: () => void; close?: () => void }[] = []
+
+// These scenarios read real Git; the child-process worker's entry is build output, so provide one
+// the way the sibling cleanup suites do — otherwise the file's first Git read has no spawner.
+installRealWorkerThreadChildProcesses()
 
 function makeTempDir(prefix: string): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
@@ -106,7 +113,16 @@ function createFeatureWorktree(branch: string): {
     badgeColor: '#000',
     addedAt: 0
   }
-  return { repo, worktreePath, worktreeId: `${repo.id}::${worktreePath}`, headOid }
+  // The scan spells ids from `git worktree list` output, which on Windows uses forward slashes
+  // (`C:/…`, #57602); the mocked summary must carry that same spelling so the scan's target
+  // filter and evidence lookup find the checkout. A no-op on POSIX.
+  const listedPath = gitListingDrivePathSpelling(worktreePath)
+  return {
+    repo,
+    worktreePath,
+    worktreeId: composeWorktreeId(repo.id, listedPath),
+    headOid
+  }
 }
 
 function makePR(overrides: Partial<PRInfo> = {}): PRInfo {
